@@ -50,22 +50,6 @@ const NextIcon = ({ className = 'h-3.5 w-3.5' }) => (
   </svg>
 );
 
-const SoundOnIcon = ({ className = 'h-4 w-4' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-  </svg>
-);
-
-const SoundOffIcon = ({ className = 'h-4 w-4' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-    <line x1="23" y1="9" x2="17" y2="15" />
-    <line x1="17" y1="9" x2="23" y2="15" />
-  </svg>
-);
-
 const BulbIcon = ({ className = 'h-4 w-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <path d="M9 18h6" />
@@ -112,8 +96,6 @@ export default function ChaChokroPage() {
   const chatEndRef = useRef(null);
   const textareaRef = useRef(null);
   const typingTimeoutRef = useRef(null);
-  const soundEnabledRef = useRef(true);
-  const prevMemberCountRef = useRef(0);
 
   // Swipe-to-Reply স্টেট
   const touchStartXRef = useRef(0);
@@ -136,37 +118,6 @@ export default function ChaChokroPage() {
   const [showNextModal, setShowNextModal] = useState(false);
   const [teaFinished, setTeaFinished] = useState(false);
   const [showTeaPicker, setShowTeaPicker] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-
-  // আসল সাউন্ড ইফেক্ট প্লেয়ার (public/sounds/ ফোল্ডার থেকে)
-  const playSound = (type) => {
-    if (!soundEnabledRef.current || typeof window === 'undefined') return;
-    const soundMap = {
-      join: '/sounds/chair-scrape.mp3',
-      message: '/sounds/cup-clink.mp3',
-      teaEmpty: '/sounds/cup-clink.mp3',
-      refill: '/sounds/tea-pour.mp3'
-    };
-    const audio = new Audio(soundMap[type]);
-    audio.volume = type === 'message' ? 0.35 : 0.6;
-    audio.play().catch(() => {});
-  };
-
-  useEffect(() => {
-    const saved = typeof window !== 'undefined' ? localStorage.getItem('chachokro_sound') : null;
-    if (saved === 'off') {
-      setSoundEnabled(false);
-      soundEnabledRef.current = false;
-    }
-  }, []);
-
-  const toggleSound = () => {
-    const next = !soundEnabled;
-    setSoundEnabled(next);
-    soundEnabledRef.current = next;
-    localStorage.setItem('chachokro_sound', next ? 'on' : 'off');
-    if (next) playSound('message');
-  };
 
   useEffect(() => {
     const socket = io(SOCKET_URL);
@@ -183,16 +134,11 @@ export default function ChaChokroPage() {
     socket.on('joined', ({ me, members }) => {
       setMe(me);
       setMembers(members);
-      prevMemberCountRef.current = members.length;
       setTeaFinished(false);
       setTypingSeats([]);
     });
 
     socket.on('members_updated', ({ members }) => {
-      if (members.length > prevMemberCountRef.current) {
-        playSound('join'); // নতুন কেউ চেয়ার টেনে বসলে
-      }
-      prevMemberCountRef.current = members.length;
       setMembers(members);
     });
 
@@ -211,12 +157,6 @@ export default function ChaChokroPage() {
 
     socket.on('receive_message', (msg) => {
       setMessages((prev) => [...prev, { ...msg, type: 'chat', reactions: msg.reactions || {} }]);
-      setMe((currentMe) => {
-        if (currentMe && msg.seat !== currentMe.seat) {
-          playSound('message');
-        }
-        return currentMe;
-      });
     });
 
     socket.on('reaction_updated', ({ messageId, emoji, seat }) => {
@@ -261,7 +201,6 @@ export default function ChaChokroPage() {
     setTeaFinished(false);
     const timer = setTimeout(() => {
       setTeaFinished(true);
-      playSound('teaEmpty');
     }, 180000);
     return () => clearTimeout(timer);
   }, [me?.tea]);
@@ -301,7 +240,6 @@ export default function ChaChokroPage() {
 
   const handleJoinTable = () => {
     setHasJoined(true);
-    playSound('join');
     if (socketRef.current) {
       socketRef.current.emit('join_table', { tea: selectedTea });
     }
@@ -370,14 +308,12 @@ export default function ChaChokroPage() {
     setReplyTo(null);
     setActiveMsgMenu(null);
     setTypingSeats([]);
-    playSound('join');
     socketRef.current.emit('next_table', { tea: me?.tea || selectedTea });
   };
 
   const handleRefillTea = (teaName) => {
     if (!socketRef.current) return;
     socketRef.current.emit('refill_tea', { tea: teaName });
-    playSound('refill');
     setMe((prev) => (prev ? { ...prev, tea: teaName } : prev));
     setSelectedTea(teaName);
     setTeaFinished(false);
@@ -475,7 +411,7 @@ export default function ChaChokroPage() {
     >
       <div className="flex h-full w-full flex-col overflow-hidden bg-[#140f0c] md:max-w-[440px] md:rounded-[26px] md:border md:border-[#d98b3c]/15 md:shadow-2xl">
         
-        {/* টপ হেডার */}
+        {/* টপ হেডার (সাউন্ড বাটন ছাড়া আরও পরিষ্কার) */}
         <header className="flex items-center justify-between border-b border-white/[0.07] bg-[#19130f]/95 px-3.5 py-2.5 backdrop-blur-md">
           <div className="flex items-center gap-2.5">
             <TeaCupEmblem className="h-8 w-8" />
@@ -494,18 +430,6 @@ export default function ChaChokroPage() {
             <span className="rounded-full border border-white/[0.08] bg-[#211913] px-2.5 py-1 text-[11px] font-medium text-[#d8cabd]">
               {members.length}/4
             </span>
-            <button
-              onClick={toggleSound}
-              className={`flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-95 ${
-                soundEnabled
-                  ? 'border-[#d98b3c]/25 bg-[#211913] text-[#e5a663]'
-                  : 'border-white/[0.06] bg-transparent text-[#6e5f53]'
-              }`}
-              title={soundEnabled ? 'সাউন্ড বন্ধ করুন' : 'সাউন্ড চালু করুন'}
-              aria-label="Toggle Sound"
-            >
-              {soundEnabled ? <SoundOnIcon /> : <SoundOffIcon />}
-            </button>
             <button
               onClick={() => setShowNextModal(true)}
               className="flex items-center gap-1 rounded-full bg-[#d98b3c] px-3 py-1.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
@@ -591,10 +515,21 @@ export default function ChaChokroPage() {
 
           {messages.map((msg) => {
             if (msg.type === 'system') {
+              let displayText = msg.text;
+              if (me && displayText) {
+                const myLabel = `অতিথি ${me.seat}`;
+                if (displayText.includes(myLabel)) {
+                  displayText = displayText
+                    .replace(myLabel, 'তুমি')
+                    .replace('করলেন', 'করলে')
+                    .replace('বসলেন', 'বসলে');
+                }
+              }
+
               return (
                 <div key={msg.id} className="flex justify-center py-0.5">
                   <span className="rounded-full bg-[#1f1813] border border-white/[0.05] px-3 py-1 text-center text-[11px] text-[#b09f90]">
-                    {msg.text}
+                    {displayText}
                   </span>
                 </div>
               );
@@ -654,36 +589,43 @@ export default function ChaChokroPage() {
                   </div>
                 )}
 
-                {/* মেসেজ বাবল */}
+                {/* মেসেজ বাবল (ডেস্কটপে ১ ক্লিকে রিপ্লাই, মোবাইলে সোয়াইপে রিপ্লাই ও ট্যাপে মেনু) */}
                 <div
                   onClick={(e) => {
                     e.stopPropagation();
-                    setActiveMsgMenu(isMenuOpen ? null : msg.id);
+                    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+                    if (isDesktop) {
+                      setReplyTo(msg);
+                      setActiveMsgMenu(null);
+                      textareaRef.current?.focus();
+                    } else {
+                      setActiveMsgMenu(isMenuOpen ? null : msg.id);
+                    }
                   }}
                   style={{
                     transform: isBeingSwiped ? `translateX(${swipeOffset}px)` : 'translateX(0px)',
                     transition: isBeingSwiped ? 'none' : 'transform 0.18s ease-out'
                   }}
-                  className={`max-w-[82%] cursor-pointer px-3.5 py-2 text-[14.5px] leading-relaxed select-none ${
+                  className={`max-w-[82%] cursor-pointer px-3.5 py-2.5 text-[14.5px] leading-relaxed select-none ${
                     isMe
-                      ? 'rounded-2xl rounded-br-sm bg-[#d98b3c] text-[#110d0a]'
-                      : 'rounded-2xl rounded-bl-sm bg-[#211a14] border border-white/[0.05] text-[#f3ebe1]'
+                      ? 'rounded-2xl rounded-br-sm bg-[#2e2015] border border-[#d98b3c]/35 text-[#f3ebe1]'
+                      : 'rounded-2xl rounded-bl-sm bg-[#1f1914] border border-white/[0.06] text-[#f3ebe1]'
                   }`}
                 >
                   {msg.replyTo && (
                     <div
-                      className={`mb-1.5 rounded-lg border-l-2 px-2.5 py-1 text-[11px] ${
+                      className={`mb-2 rounded-lg border-l-2 px-2.5 py-1.5 text-[11px] ${
                         isMe
-                          ? 'border-[#110d0a]/35 bg-[#110d0a]/10 text-[#110d0a]/80'
-                          : 'border-[#d98b3c]/70 bg-black/20 text-[#b09f90]'
+                          ? 'border-l-[#d98b3c] bg-[#1a120b] text-[#d8cabd]'
+                          : 'border-l-[#d98b3c]/70 bg-black/25 text-[#b09f90]'
                       }`}
                     >
-                      <span className="font-semibold">
+                      <span className="font-semibold text-[#e5a663]">
                         {me && msg.replyTo.seat === me.seat
                           ? 'তুমি'
                           : `অতিথি ${msg.replyTo.seat}`}
                       </span>
-                      <p className="line-clamp-1">{msg.replyTo.text}</p>
+                      <p className="line-clamp-1 mt-0.5 text-[#c9baab]">{msg.replyTo.text}</p>
                     </div>
                   )}
 
@@ -697,8 +639,8 @@ export default function ChaChokroPage() {
                     {msg.text}
                   </p>
 
-                  <div className="mt-0.5 flex items-center justify-end">
-                    <span className={`text-[10px] ${isMe ? 'text-[#110d0a]/60' : 'text-[#8c7c6e]'}`}>
+                  <div className="mt-1 flex items-center justify-end">
+                    <span className={`text-[10px] ${isMe ? 'text-[#c2a88f]' : 'text-[#8c7c6e]'}`}>
                       {msg.time}
                     </span>
                   </div>
