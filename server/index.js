@@ -19,7 +19,6 @@ let tableCounter = 1;
 let totalVisitsToday = 0;
 const MAX_SEATS = 4;
 
-// অ্যাডমিনদের জন্য গোপন স্ট্যাটস রাউট: http://localhost:4000/stats
 app.get('/stats', (req, res) => {
   res.json({
     onlineUsers: io.engine.clientsCount,
@@ -28,9 +27,9 @@ app.get('/stats', (req, res) => {
   });
 });
 
-function findOrCreateTable() {
+function findOrCreateTable(excludeTableId = null) {
   for (const [tableId, members] of tables.entries()) {
-    if (members.length < MAX_SEATS) {
+    if (tableId !== excludeTableId && members.length < MAX_SEATS) {
       return tableId;
     }
   }
@@ -50,11 +49,9 @@ function getAvailableSeat(members) {
 io.on('connection', (socket) => {
   let currentTableId = null;
 
-  socket.on('join_table', ({ tea = 'দুধ চা' } = {}) => {
-    if (currentTableId) handleLeave();
-
+  const joinTableLogic = (tea = 'দুধ চা', excludeTableId = null) => {
     totalVisitsToday++;
-    currentTableId = findOrCreateTable();
+    currentTableId = findOrCreateTable(excludeTableId);
     const members = tables.get(currentTableId);
     const seat = getAvailableSeat(members);
 
@@ -66,8 +63,19 @@ io.on('connection', (socket) => {
     socket.to(currentTableId).emit('members_updated', { members });
     io.to(currentTableId).emit('system_message', {
       id: `sys_${Date.now()}_${Math.random()}`,
-      text: `সদস্য ${seat} টেবিলে বসেছেন (${tea})`
+      text: `অতিথি ${seat} টেবিলে বসেছেন (${tea})`
     });
+  };
+
+  socket.on('join_table', ({ tea = 'দুধ চা' } = {}) => {
+    if (currentTableId) handleLeave();
+    joinTableLogic(tea, null);
+  });
+
+  socket.on('next_table', ({ tea = 'দুধ চা' } = {}) => {
+    const oldTableId = currentTableId;
+    if (currentTableId) handleLeave();
+    joinTableLogic(tea, oldTableId);
   });
 
   socket.on('send_message', ({ text, replyTo = null }) => {
@@ -85,10 +93,25 @@ io.on('connection', (socket) => {
       tea: sender.tea,
       text: cleanText,
       replyTo,
-      time: new Date().toLocaleTimeString('bn-BD', {
-        hour: '2-digit',
-        minute: '2-digit'
+      reactions: {},
+      time: new Date().toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true
       })
+    });
+  });
+
+  socket.on('toggle_reaction', ({ messageId, emoji }) => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+
+    io.to(currentTableId).emit('reaction_updated', {
+      messageId,
+      emoji,
+      seat: user.seat
     });
   });
 
@@ -102,7 +125,7 @@ io.on('connection', (socket) => {
     io.to(currentTableId).emit('members_updated', { members });
     io.to(currentTableId).emit('system_message', {
       id: `sys_${Date.now()}_${Math.random()}`,
-      text: `সদস্য ${user.seat} এক কাপ ${tea} রিফিল করলেন ☕`
+      text: `অতিথি ${user.seat} এক কাপ ${tea} রিফিল করলেন ☕`
     });
   });
 
@@ -122,7 +145,7 @@ io.on('connection', (socket) => {
         io.to(currentTableId).emit('members_updated', { members: updatedMembers });
         io.to(currentTableId).emit('system_message', {
           id: `sys_${Date.now()}_${Math.random()}`,
-          text: `সদস্য ${leavingUser.seat} টেবিল থেকে উঠে গেছেন`
+          text: `অতিথি ${leavingUser.seat} টেবিল থেকে উঠে গেছেন`
         });
       }
     }

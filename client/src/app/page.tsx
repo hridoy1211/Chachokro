@@ -13,6 +13,7 @@ const hindSiliguri = Hind_Siliguri({
 
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
 const TEA_OPTIONS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
+const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '☕'];
 
 const SEAT_COLORS = {
   1: { border: 'border-sky-400', text: 'text-sky-400', bg: 'bg-sky-500/10', glow: 'shadow-[0_0_14px_rgba(56,189,248,0.28)]' },
@@ -21,7 +22,6 @@ const SEAT_COLORS = {
   4: { border: 'border-purple-400', text: 'text-purple-400', bg: 'bg-purple-500/10', glow: 'shadow-[0_0_14px_rgba(192,132,252,0.28)]' }
 };
 
-// মিনিমাল ভেক্টর SVG আইকনসমূহ (মকআপের মতো)
 const TeaCupIcon = ({ className = 'h-6 w-6', empty = false }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
     {!empty && (
@@ -37,11 +37,19 @@ const TeaCupIcon = ({ className = 'h-6 w-6', empty = false }) => (
   </svg>
 );
 
-const LeaveIcon = ({ className = 'h-3.5 w-3.5' }) => (
+const NextIcon = ({ className = 'h-3.5 w-3.5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-    <polyline points="16 17 21 12 16 7" />
-    <line x1="21" y1="12" x2="9" y2="12" />
+    <polyline points="17 1 21 5 17 9" />
+    <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+    <polyline points="7 23 3 19 7 15" />
+    <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+  </svg>
+);
+
+const ReplyIcon = ({ className = 'h-3.5 w-3.5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polyline points="9 17 4 12 9 7" />
+    <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
   </svg>
 );
 
@@ -67,6 +75,7 @@ const CloseIcon = ({ className = 'h-3.5 w-3.5' }) => (
 export default function ChayerAddaPage() {
   const socketRef = useRef(null);
   const chatEndRef = useRef(null);
+  const textareaRef = useRef(null);
 
   const [connected, setConnected] = useState(false);
   const [me, setMe] = useState(null);
@@ -74,8 +83,8 @@ export default function ChayerAddaPage() {
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [replyTo, setReplyTo] = useState(null);
-  const [showLeaveModal, setShowLeaveModal] = useState(false);
-  const [hasLeft, setHasLeft] = useState(false);
+  const [activeMsgMenu, setActiveMsgMenu] = useState(null);
+  const [showNextModal, setShowNextModal] = useState(false);
   const [teaFinished, setTeaFinished] = useState(false);
   const [showTeaPicker, setShowTeaPicker] = useState(false);
 
@@ -91,7 +100,6 @@ export default function ChayerAddaPage() {
     socket.on('joined', ({ me, members }) => {
       setMe(me);
       setMembers(members);
-      setHasLeft(false);
       setTeaFinished(false);
     });
 
@@ -104,7 +112,31 @@ export default function ChayerAddaPage() {
     });
 
     socket.on('receive_message', (msg) => {
-      setMessages((prev) => [...prev, { ...msg, type: 'chat' }]);
+      setMessages((prev) => [...prev, { ...msg, type: 'chat', reactions: msg.reactions || {} }]);
+    });
+
+    socket.on('reaction_updated', ({ messageId, emoji, seat }) => {
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id !== messageId) return msg;
+          const currentReactions = { ...(msg.reactions || {}) };
+          const seatsForEmoji = currentReactions[emoji] ? [...currentReactions[emoji]] : [];
+
+          if (seatsForEmoji.includes(seat)) {
+            const filtered = seatsForEmoji.filter((s) => s !== seat);
+            if (filtered.length === 0) {
+              delete currentReactions[emoji];
+            } else {
+              currentReactions[emoji] = filtered;
+            }
+          } else {
+            seatsForEmoji.push(seat);
+            currentReactions[emoji] = seatsForEmoji;
+          }
+
+          return { ...msg, reactions: currentReactions };
+        })
+      );
     });
 
     socket.on('disconnect', () => {
@@ -121,17 +153,17 @@ export default function ChayerAddaPage() {
   }, [messages]);
 
   useEffect(() => {
-    if (!me || hasLeft) return;
+    if (!me) return;
     setTeaFinished(false);
     const timer = setTimeout(() => {
       setTeaFinished(true);
     }, 180000);
     return () => clearTimeout(timer);
-  }, [me?.tea, hasLeft]);
+  }, [me?.tea]);
 
   const handleSend = (e) => {
-    e.preventDefault();
-    if (!inputText.trim() || !socketRef.current || hasLeft) return;
+    if (e) e.preventDefault();
+    if (!inputText.trim() || !socketRef.current) return;
 
     socketRef.current.emit('send_message', {
       text: inputText,
@@ -142,6 +174,40 @@ export default function ChayerAddaPage() {
 
     setInputText('');
     setReplyTo(null);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+      if (!isMobile) {
+        e.preventDefault();
+        handleSend();
+      }
+    }
+  };
+
+  const handleTextareaChange = (e) => {
+    setInputText(e.target.value);
+    e.target.style.height = 'auto';
+    e.target.style.height = `${Math.min(e.target.scrollHeight, 100)}px`;
+  };
+
+  const handleReaction = (messageId, emoji) => {
+    if (!socketRef.current) return;
+    socketRef.current.emit('toggle_reaction', { messageId, emoji });
+    setActiveMsgMenu(null);
+  };
+
+  const confirmNextTable = () => {
+    if (!socketRef.current) return;
+    setShowNextModal(false);
+    setMessages([]);
+    setReplyTo(null);
+    setActiveMsgMenu(null);
+    socketRef.current.emit('next_table', { tea: me?.tea || 'দুধ চা' });
   };
 
   const handleRefillTea = (teaName) => {
@@ -152,62 +218,25 @@ export default function ChayerAddaPage() {
     setShowTeaPicker(false);
   };
 
-  const confirmLeave = () => {
-    if (socketRef.current) {
-      socketRef.current.emit('leave_table');
-    }
-    setShowLeaveModal(false);
-    setHasLeft(true);
-    setMembers([]);
-    setMessages([]);
-    setReplyTo(null);
-  };
-
-  const rejoinTable = () => {
-    if (socketRef.current) {
-      socketRef.current.emit('join_table', { tea: me?.tea || 'দুধ চা' });
-    }
-  };
-
   const seats = [1, 2, 3, 4].map((seatNum) =>
     members.find((m) => m.seat === seatNum) || null
   );
 
-  // চা-থিমড মিনিমাল SVG ডুডল প্যাটার্ন (৬% অপাসিটি — পড়তে ডিস্টার্ব করবে না কিন্তু স্পষ্ট সুন্দর লাগবে)
   const doodlePattern = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23d99b52' stroke-width='1.1' stroke-opacity='0.065' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 24h14v7a7 7 0 0 1-7 7h0a7 7 0 0 1-7-7v-7Z'/%3E%3Cpath d='M36 26h2.5a3 3 0 0 1 0 6H36'/%3E%3Cpath d='M20 40h18'/%3E%3Cpath d='M26 18c0 1.5 1 1.5 1 3M31 17c0 1.5 1 1.5 1 3'/%3E%3Ccircle cx='85' cy='30' r='1.5' fill='%23d99b52' fill-opacity='0.07'/%3E%3Cpath d='M82 78h14v7a7 7 0 0 1-7 7h0a7 7 0 0 1-7-7v-7Z'/%3E%3Cpath d='M96 80h2.5a3 3 0 0 1 0 6H96'/%3E%3Cpath d='M80 94h18'/%3E%3Cpath d='M86 72c0 1.5 1 1.5 1 3M91 71c0 1.5 1 1.5 1 3'/%3E%3Cpath d='M26 88c5-5 12-5 12-5s0 7-5 12c-3 3-7 0-7-7Z'/%3E%3Ccircle cx='60' cy='58' r='1.2' fill='%23d99b52' fill-opacity='0.07'/%3E%3Cpath d='M86 24c4-4 10-4 10-4s0 6-4 10c-2.5 2.5-6 0-6-6Z'/%3E%3C/g%3E%3C/svg%3E")`;
 
-  if (hasLeft) {
-    return (
-      <div className={`${hindSiliguri.className} flex min-h-[100dvh] items-center justify-center bg-[#0f0a07] p-4 text-amber-50`}>
-        <div className="w-full max-w-sm rounded-2xl border border-amber-500/20 bg-[#1a120c] p-6 text-center shadow-2xl">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-amber-400/40 bg-amber-500/10 text-amber-400">
-            <TeaCupIcon className="h-7 w-7" />
-          </div>
-          <h2 className="mb-1.5 text-lg font-bold tracking-wide text-amber-50">You left the table</h2>
-          <p className="mb-5 text-sm text-amber-100/60">
-            Ready for another cup? Jump right back into a table anytime.
-          </p>
-          <button
-            onClick={rejoinTable}
-            className="w-full rounded-xl bg-amber-500 py-2.5 text-sm font-semibold text-[#120c08] transition hover:bg-amber-400"
-          >
-            Join a Table
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className={`${hindSiliguri.className} flex h-[100dvh] w-full justify-center bg-[#0d0906] text-amber-50 md:py-4`}>
+    <div
+      className={`${hindSiliguri.className} flex h-[100dvh] w-full justify-center bg-[#0d0906] text-amber-50 md:py-4`}
+      onClick={() => activeMsgMenu && setActiveMsgMenu(null)}
+    >
       <div className="flex h-full w-full flex-col overflow-hidden bg-[#150f0a] md:max-w-[440px] md:rounded-[26px] md:border md:border-amber-500/15 md:shadow-2xl">
         
-        {/* টপ হেডার */}
+        {/* টপ হেডার (শুধু Next বাটন) */}
         <header className="flex items-center justify-between border-b border-amber-500/12 bg-[#1c140e]/95 px-4 py-3 backdrop-blur-sm">
           <div className="flex items-center gap-2.5">
             <TeaCupIcon className="h-6 w-6 text-amber-400" />
             <h1 className="text-lg font-bold tracking-wide text-amber-50">
-              চায়ের আড্ডা
+              চায়ের আড্ডা
             </h1>
           </div>
 
@@ -216,16 +245,17 @@ export default function ChayerAddaPage() {
               {members.length}/4 Seats
             </span>
             <button
-              onClick={() => setShowLeaveModal(true)}
-              className="flex items-center gap-1.5 rounded-full border border-amber-500/20 bg-[#251a12] px-3 py-1 text-xs font-medium text-amber-100/90 transition hover:border-red-400/40 hover:bg-red-500/15 hover:text-red-200"
+              onClick={() => setShowNextModal(true)}
+              className="flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-100 transition hover:bg-amber-500/25 active:scale-95"
+              title="অন্য টেবিলে যান"
             >
-              <LeaveIcon />
-              <span>Leave</span>
+              <NextIcon />
+              <span>Next</span>
             </button>
           </div>
         </header>
 
-        {/* ৪টি সিটের স্লিম স্ট্রিপ (মকআপের মতো গ্লোয়িং রিং ও SVG কাপ) */}
+        {/* ৪টি সিটের স্লিম স্ট্রিপ */}
         <section className="border-b border-amber-500/12 bg-[#18110c] px-3 py-3.5">
           <div className="grid grid-cols-4 gap-2">
             {seats.map((user, idx) => {
@@ -249,7 +279,7 @@ export default function ChayerAddaPage() {
                   key={seatNum}
                   onClick={() => isMe && setShowTeaPicker((prev) => !prev)}
                   className="flex flex-col items-center gap-1 transition active:scale-95 focus:outline-none"
-                  title={isMe ? 'Click to change or refill tea' : `সদস্য ${seatNum}`}
+                  title={isMe ? 'Click to change or refill tea' : `অতিথি ${seatNum}`}
                 >
                   <div
                     className={`flex h-13 w-13 items-center justify-center rounded-full border-2 transition ${color.border} ${color.bg} ${color.glow} ${color.text}`}
@@ -257,7 +287,7 @@ export default function ChayerAddaPage() {
                     <TeaCupIcon className="h-6 w-6" empty={teaFinished && isMe} />
                   </div>
                   <span className="mt-0.5 text-xs font-semibold text-amber-50">
-                    {isMe ? 'তুমি' : `সদস্য ${seatNum}`}
+                    {isMe ? 'তুমি' : `অতিথি ${seatNum}`}
                   </span>
                   <span className="text-[10px] leading-none text-amber-100/55">
                     {user.tea}
@@ -285,7 +315,7 @@ export default function ChayerAddaPage() {
           )}
         </section>
 
-        {/* মূল চ্যাট এরিয়া (হালকা ডুডল প্যাটার্ন ব্যাকগ্রাউন্ডসহ) */}
+        {/* মূল চ্যাট এরিয়া */}
         <main
           className="flex-1 space-y-3 overflow-y-auto px-3 py-4"
           style={{
@@ -319,14 +349,50 @@ export default function ChayerAddaPage() {
 
             const isMe = me && msg.seat === me.seat;
             const color = SEAT_COLORS[msg.seat] || SEAT_COLORS[1];
+            const isMenuOpen = activeMsgMenu === msg.id;
+            const reactionsEntries = Object.entries(msg.reactions || {});
 
             return (
               <div
                 key={msg.id}
-                onClick={() => setReplyTo(msg)}
-                className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
+                className={`relative flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
               >
+                {/* ভাসমান রিঅ্যাকশন ও রিপ্লাই পপ-আপ */}
+                {isMenuOpen && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`mb-1 flex items-center gap-1 rounded-full border border-amber-500/30 bg-[#1f1610] px-2 py-1 shadow-xl ${
+                      isMe ? 'self-end' : 'self-start'
+                    }`}
+                  >
+                    {REACTION_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        onClick={() => handleReaction(msg.id, emoji)}
+                        className="rounded-full p-1 text-base transition hover:scale-125 hover:bg-amber-500/20"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                    <div className="mx-0.5 h-4 w-[1px] bg-amber-500/20" />
+                    <button
+                      onClick={() => {
+                        setReplyTo(msg);
+                        setActiveMsgMenu(null);
+                      }}
+                      className="flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-amber-200 transition hover:bg-amber-500/20"
+                    >
+                      <ReplyIcon />
+                      <span>Reply</span>
+                    </button>
+                  </div>
+                )}
+
                 <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveMsgMenu(isMenuOpen ? null : msg.id);
+                  }}
                   className={`max-w-[85%] cursor-pointer border px-3.5 py-2.5 shadow-sm transition hover:brightness-110 ${
                     isMe
                       ? 'rounded-2xl rounded-br-xs border-sky-400/20 bg-[#1a2835]/95'
@@ -337,8 +403,8 @@ export default function ChayerAddaPage() {
                     <div className="mb-2 rounded-lg border-l-2 border-sky-400/80 bg-white/5 px-2.5 py-1.5 text-[11px] text-amber-100/75">
                       <span className="font-semibold text-sky-300">
                         {me && msg.replyTo.seat === me.seat
-                          ? 'You'
-                          : `Member ${msg.replyTo.seat}`}
+                          ? 'তুমি'
+                          : `অতিথি ${msg.replyTo.seat}`}
                       </span>
                       <p className="line-clamp-1 text-amber-100/70">{msg.replyTo.text}</p>
                     </div>
@@ -346,7 +412,7 @@ export default function ChayerAddaPage() {
 
                   {!isMe && (
                     <div className={`mb-0.5 text-[11px] font-semibold ${color.text}`}>
-                      Member {msg.seat}
+                      অতিথি {msg.seat}
                     </div>
                   )}
 
@@ -354,10 +420,33 @@ export default function ChayerAddaPage() {
                     {msg.text}
                   </p>
 
-                  <div className="mt-1 flex justify-end">
+                  <div className="mt-1 flex items-center justify-end gap-2">
                     <span className="text-[10px] text-amber-100/40">{msg.time}</span>
                   </div>
                 </div>
+
+                {/* রিঅ্যাকশন ব্যাজ */}
+                {reactionsEntries.length > 0 && (
+                  <div className={`mt-1 flex flex-wrap gap-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
+                    {reactionsEntries.map(([emoji, seatsList]) => (
+                      <button
+                        key={emoji}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleReaction(msg.id, emoji);
+                        }}
+                        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition ${
+                          me && seatsList.includes(me.seat)
+                            ? 'border-amber-400/50 bg-amber-500/20 text-amber-100'
+                            : 'border-amber-500/20 bg-[#1f1610] text-amber-100/80'
+                        }`}
+                      >
+                        <span>{emoji}</span>
+                        <span className="text-[10px] font-semibold">{seatsList.length}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -369,7 +458,7 @@ export default function ChayerAddaPage() {
           <div className="flex items-center justify-between border-t border-amber-500/12 bg-[#1e150f] px-3.5 py-2 text-xs">
             <div className="truncate text-amber-200/80">
               <span className="font-semibold text-amber-400">
-                Replying to ({me && replyTo.seat === me.seat ? 'You' : `Member ${replyTo.seat}`}):
+                রিপ্লাই ({me && replyTo.seat === me.seat ? 'তুমি' : `অতিথি ${replyTo.seat}`}):
               </span>{' '}
               {replyTo.text}
             </div>
@@ -383,20 +472,22 @@ export default function ChayerAddaPage() {
           </div>
         )}
 
-        {/* ফ্লোটিং ফ্রস্টেড-গ্লাস ইনপুট বার */}
+        {/* ইনপুট বার (Textarea) */}
         <footer className="border-t border-amber-500/12 bg-[#18110c]/95 px-3 py-2.5 backdrop-blur-md">
-          <form onSubmit={handleSend} className="flex items-center gap-2 rounded-full border border-amber-500/20 bg-[#231912]/90 py-1.5 pl-4 pr-1.5">
-            <input
-              type="text"
+          <form onSubmit={handleSend} className="flex items-end gap-2 rounded-3xl border border-amber-500/20 bg-[#231912]/90 py-1.5 pl-4 pr-1.5">
+            <textarea
+              ref={textareaRef}
+              rows={1}
               value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder="Type a message..."
-              className="flex-1 bg-transparent text-sm text-amber-50 placeholder-amber-100/40 focus:outline-none"
+              onChange={handleTextareaChange}
+              onKeyDown={handleKeyDown}
+              placeholder="মেসেজ লিখুন..."
+              className="max-h-24 flex-1 resize-none bg-transparent py-1.5 text-sm leading-snug text-amber-50 placeholder-amber-100/40 focus:outline-none"
             />
             <button
               type="submit"
               disabled={!inputText.trim()}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-400 text-[#140e0a] transition hover:bg-amber-300 disabled:opacity-35 active:scale-95"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[#140e0a] transition hover:bg-amber-300 disabled:opacity-35 active:scale-95"
               aria-label="Send"
             >
               <SendIcon />
@@ -405,31 +496,31 @@ export default function ChayerAddaPage() {
         </footer>
       </div>
 
-      {/* লিভ কনফার্মেশন পপ-আপ */}
-      {showLeaveModal && (
+      {/* Next Table কনফার্মেশন পপ-আপ */}
+      {showNextModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
           <div className="w-full max-w-xs rounded-2xl border border-amber-500/25 bg-[#1e150f] p-5 text-center shadow-2xl">
             <div className="mx-auto mb-2.5 flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/30 bg-amber-500/10 text-amber-400">
-              <TeaCupIcon className="h-6 w-6" />
+              <NextIcon className="h-6 w-6" />
             </div>
             <h3 className="mb-1 text-base font-bold text-amber-50">
-              Leave Table?
+              অন্য টেবিলে যাবেন?
             </h3>
             <p className="mb-5 text-xs text-amber-100/65">
-              Are you sure you want to leave this conversation?
+              বর্তমান আড্ডা ছেড়ে আপনি নতুন অতিথিদের টেবিলে চলে যাবেন।
             </p>
             <div className="flex gap-2">
               <button
-                onClick={() => setShowLeaveModal(false)}
+                onClick={() => setShowNextModal(false)}
                 className="flex-1 rounded-xl border border-amber-500/20 bg-[#140e0a] py-2 text-xs font-semibold text-amber-100 transition hover:bg-[#2a1d14]"
               >
-                Stay
+                না, থাকব
               </button>
               <button
-                onClick={confirmLeave}
-                className="flex-1 rounded-xl bg-red-500 py-2 text-xs font-semibold text-white transition hover:bg-red-400"
+                onClick={confirmNextTable}
+                className="flex-1 rounded-xl bg-amber-500 py-2 text-xs font-semibold text-[#140e0a] transition hover:bg-amber-400"
               >
-                Yes, Leave
+                হ্যাঁ, অন্য টেবিল
               </button>
             </div>
           </div>
