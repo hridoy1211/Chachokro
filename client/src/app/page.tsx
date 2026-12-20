@@ -22,20 +22,30 @@ const SEAT_COLORS = {
   4: { border: 'border-purple-400', text: 'text-purple-400', bg: 'bg-purple-500/10', glow: 'shadow-[0_0_14px_rgba(192,132,252,0.28)]' }
 };
 
-const TeaCupIcon = ({ className = 'h-6 w-6', empty = false }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    {!empty && (
-      <>
-        <path d="M8 3.5c0 1.2 1 1.2 1 2.4" />
-        <path d="M12 3c0 1.2 1 1.2 1 2.4" />
-        <path d="M16 3.5c0 1.2 1 1.2 1 2.4" />
-      </>
-    )}
-    <path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9Z" />
-    <path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2" />
-    <path d="M4 21h14" />
-  </svg>
-);
+// চা ভরা ও খালি কাপের ভেক্টর আইকন
+const TeaCupIcon = ({ className = 'h-6 w-6', empty = false, teaType = 'দুধ চা' }) => {
+  const fillColor =
+    teaType === 'রং চা' ? '#9a3412' :
+    teaType === 'লেবু চা' ? '#b45309' :
+    teaType === 'মালাই চা' ? '#d9a066' :
+    '#b07d4f';
+
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      {!empty && (
+        <>
+          <path d="M8 3.5c0 1.2 1 1.2 1 2.4" opacity="0.85" />
+          <path d="M12 3c0 1.2 1 1.2 1 2.4" opacity="0.85" />
+          <path d="M16 3.5c0 1.2 1 1.2 1 2.4" opacity="0.85" />
+          <path d="M5.5 11.5h10v2.5a4.5 4.5 0 0 1-4.5 4.5h-1a4.5 4.5 0 0 1-4.5-4.5v-2.5Z" fill={fillColor} stroke="none" />
+        </>
+      )}
+      <path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9Z" />
+      <path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2" />
+      <path d="M4 21h14" />
+    </svg>
+  );
+};
 
 const NextIcon = ({ className = 'h-3.5 w-3.5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -43,6 +53,30 @@ const NextIcon = ({ className = 'h-3.5 w-3.5' }) => (
     <path d="M3 11V9a4 4 0 0 1 4-4h14" />
     <polyline points="7 23 3 19 7 15" />
     <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+  </svg>
+);
+
+const SoundOnIcon = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+  </svg>
+);
+
+const SoundOffIcon = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <line x1="23" y1="9" x2="17" y2="15" />
+    <line x1="17" y1="9" x2="23" y2="15" />
+  </svg>
+);
+
+const BulbIcon = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M9 18h6" />
+    <path d="M10 22h4" />
+    <path d="M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2Z" />
   </svg>
 );
 
@@ -72,21 +106,62 @@ const CloseIcon = ({ className = 'h-3.5 w-3.5' }) => (
   </svg>
 );
 
+// মৃদু নোটিফিকেশন সাউন্ড (কোনো অডিও ফাইল ছাড়াই Web Audio API দিয়ে)
+function playSoftChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(760, ctx.currentTime + 0.08);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.18);
+  } catch (e) {}
+}
+
 export default function ChayerAddaPage() {
   const socketRef = useRef(null);
   const chatEndRef = useRef(null);
   const textareaRef = useRef(null);
+  const typingTimeoutRef = useRef(null);
+  const soundEnabledRef = useRef(true);
 
   const [connected, setConnected] = useState(false);
+  const [onlineCount, setOnlineCount] = useState(1);
   const [me, setMe] = useState(null);
   const [members, setMembers] = useState([]);
   const [messages, setMessages] = useState([]);
+  const [typingSeats, setTypingSeats] = useState([]);
   const [inputText, setInputText] = useState('');
   const [replyTo, setReplyTo] = useState(null);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
   const [showNextModal, setShowNextModal] = useState(false);
   const [teaFinished, setTeaFinished] = useState(false);
   const [showTeaPicker, setShowTeaPicker] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  useEffect(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('chayer_adda_sound') : null;
+    if (saved === 'off') {
+      setSoundEnabled(false);
+      soundEnabledRef.current = false;
+    }
+  }, []);
+
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    soundEnabledRef.current = next;
+    localStorage.setItem('chayer_adda_sound', next ? 'on' : 'off');
+    if (next) playSoftChime();
+  };
 
   useEffect(() => {
     const socket = io(SOCKET_URL);
@@ -97,22 +172,43 @@ export default function ChayerAddaPage() {
       socket.emit('join_table', { tea: 'দুধ চা' });
     });
 
+    socket.on('online_count', (count) => {
+      setOnlineCount(count);
+    });
+
     socket.on('joined', ({ me, members }) => {
       setMe(me);
       setMembers(members);
       setTeaFinished(false);
+      setTypingSeats([]);
     });
 
     socket.on('members_updated', ({ members }) => {
       setMembers(members);
     });
 
+    socket.on('user_typing', ({ seat, isTyping }) => {
+      setTypingSeats((prev) => {
+        if (isTyping) {
+          return prev.includes(seat) ? prev : [...prev, seat];
+        }
+        return prev.filter((s) => s !== seat);
+      });
+    });
+
     socket.on('system_message', (sysMsg) => {
       setMessages((prev) => [...prev, { ...sysMsg, type: 'system' }]);
+      if (soundEnabledRef.current) playSoftChime();
     });
 
     socket.on('receive_message', (msg) => {
       setMessages((prev) => [...prev, { ...msg, type: 'chat', reactions: msg.reactions || {} }]);
+      setMe((currentMe) => {
+        if (soundEnabledRef.current && currentMe && msg.seat !== currentMe.seat) {
+          playSoftChime();
+        }
+        return currentMe;
+      });
     });
 
     socket.on('reaction_updated', ({ messageId, emoji, seat }) => {
@@ -150,7 +246,7 @@ export default function ChayerAddaPage() {
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, typingSeats]);
 
   useEffect(() => {
     if (!me) return;
@@ -171,6 +267,9 @@ export default function ChayerAddaPage() {
         ? { id: replyTo.id, seat: replyTo.seat, text: replyTo.text }
         : null
     });
+
+    socketRef.current.emit('typing', { isTyping: false });
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
 
     setInputText('');
     setReplyTo(null);
@@ -193,6 +292,19 @@ export default function ChayerAddaPage() {
     setInputText(e.target.value);
     e.target.style.height = 'auto';
     e.target.style.height = `${Math.min(e.target.scrollHeight, 100)}px`;
+
+    if (socketRef.current) {
+      socketRef.current.emit('typing', { isTyping: e.target.value.trim().length > 0 });
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = setTimeout(() => {
+        socketRef.current?.emit('typing', { isTyping: false });
+      }, 1500);
+    }
+  };
+
+  const handleIcebreaker = () => {
+    if (!socketRef.current) return;
+    socketRef.current.emit('send_icebreaker');
   };
 
   const handleReaction = (messageId, emoji) => {
@@ -207,6 +319,7 @@ export default function ChayerAddaPage() {
     setMessages([]);
     setReplyTo(null);
     setActiveMsgMenu(null);
+    setTypingSeats([]);
     socketRef.current.emit('next_table', { tea: me?.tea || 'দুধ চা' });
   };
 
@@ -231,22 +344,40 @@ export default function ChayerAddaPage() {
     >
       <div className="flex h-full w-full flex-col overflow-hidden bg-[#150f0a] md:max-w-[440px] md:rounded-[26px] md:border md:border-amber-500/15 md:shadow-2xl">
         
-        {/* টপ হেডার (শুধু Next বাটন) */}
-        <header className="flex items-center justify-between border-b border-amber-500/12 bg-[#1c140e]/95 px-4 py-3 backdrop-blur-sm">
-          <div className="flex items-center gap-2.5">
-            <TeaCupIcon className="h-6 w-6 text-amber-400" />
-            <h1 className="text-lg font-bold tracking-wide text-amber-50">
-              চায়ের আড্ডা
-            </h1>
+        {/* টপ হেডার */}
+        <header className="flex items-center justify-between border-b border-amber-500/12 bg-[#1c140e]/95 px-3.5 py-2.5 backdrop-blur-sm">
+          <div className="flex items-center gap-2">
+            <TeaCupIcon className="h-7 w-7 text-amber-400" teaType={me?.tea || 'দুধ চা'} />
+            <div className="flex flex-col">
+              <h1 className="text-[17px] leading-tight font-bold tracking-wide text-amber-50">
+                চায়ের আড্ডা
+              </h1>
+              <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-400/90">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                {onlineCount} জন অনলাইনে
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
-              {members.length}/4 Seats
+          <div className="flex items-center gap-1.5">
+            <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200">
+              {members.length}/4
             </span>
             <button
+              onClick={toggleSound}
+              className={`flex h-7 w-7 items-center justify-center rounded-full border transition active:scale-95 ${
+                soundEnabled
+                  ? 'border-amber-500/30 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                  : 'border-amber-500/15 bg-[#231912] text-amber-100/40 hover:text-amber-100/70'
+              }`}
+              title={soundEnabled ? 'সাউন্ড বন্ধ করুন' : 'সাউন্ড চালু করুন'}
+              aria-label="Toggle Sound"
+            >
+              {soundEnabled ? <SoundOnIcon /> : <SoundOffIcon />}
+            </button>
+            <button
               onClick={() => setShowNextModal(true)}
-              className="flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-100 transition hover:bg-amber-500/25 active:scale-95"
+              className="flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-400 px-2.5 py-1 text-xs font-semibold text-[#140e0a] transition hover:bg-amber-300 active:scale-95"
               title="অন্য টেবিলে যান"
             >
               <NextIcon />
@@ -279,18 +410,22 @@ export default function ChayerAddaPage() {
                   key={seatNum}
                   onClick={() => isMe && setShowTeaPicker((prev) => !prev)}
                   className="flex flex-col items-center gap-1 transition active:scale-95 focus:outline-none"
-                  title={isMe ? 'Click to change or refill tea' : `অতিথি ${seatNum}`}
+                  title={isMe ? 'চা পরিবর্তন বা রিফিল করতে ক্লিক করুন' : `অতিথি ${seatNum}`}
                 >
                   <div
                     className={`flex h-13 w-13 items-center justify-center rounded-full border-2 transition ${color.border} ${color.bg} ${color.glow} ${color.text}`}
                   >
-                    <TeaCupIcon className="h-6 w-6" empty={teaFinished && isMe} />
+                    <TeaCupIcon
+                      className="h-6 w-6"
+                      empty={teaFinished && isMe}
+                      teaType={user.tea}
+                    />
                   </div>
                   <span className="mt-0.5 text-xs font-semibold text-amber-50">
                     {isMe ? 'তুমি' : `অতিথি ${seatNum}`}
                   </span>
-                  <span className="text-[10px] leading-none text-amber-100/55">
-                    {user.tea}
+                  <span className={`text-[10px] leading-none ${teaFinished && isMe ? 'font-semibold text-amber-400' : 'text-amber-100/55'}`}>
+                    {teaFinished && isMe ? 'চা শেষ!' : user.tea}
                   </span>
                 </button>
               );
@@ -298,9 +433,9 @@ export default function ChayerAddaPage() {
           </div>
 
           {(teaFinished || showTeaPicker) && (
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-amber-500/20 bg-[#120c08] p-2">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-amber-500/25 bg-[#120c08] p-2">
               <span className="mr-1 text-xs font-medium text-amber-300">
-                {teaFinished ? 'তোমার চা শেষ!' : 'চা বেছে নাও:'}
+                {teaFinished ? '৩ মিনিট হয়ে গেছে, চা শেষ! রিফিল করুন:' : 'চা বেছে নিন:'}
               </span>
               {TEA_OPTIONS.map((teaName) => (
                 <button
@@ -340,7 +475,7 @@ export default function ChayerAddaPage() {
             if (msg.type === 'system') {
               return (
                 <div key={msg.id} className="flex justify-center">
-                  <span className="rounded-full border border-amber-500/15 bg-[#221811]/90 px-3.5 py-1 text-[11px] text-amber-100/75 shadow-xs">
+                  <span className="rounded-full border border-amber-500/15 bg-[#221811]/90 px-3.5 py-1 text-center text-[11px] text-amber-100/80 shadow-xs">
                     {msg.text}
                   </span>
                 </div>
@@ -357,7 +492,6 @@ export default function ChayerAddaPage() {
                 key={msg.id}
                 className={`relative flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
               >
-                {/* ভাসমান রিঅ্যাকশন ও রিপ্লাই পপ-আপ */}
                 {isMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
@@ -425,7 +559,6 @@ export default function ChayerAddaPage() {
                   </div>
                 </div>
 
-                {/* রিঅ্যাকশন ব্যাজ */}
                 {reactionsEntries.length > 0 && (
                   <div className={`mt-1 flex flex-wrap gap-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
                     {reactionsEntries.map(([emoji, seatsList]) => (
@@ -450,6 +583,21 @@ export default function ChayerAddaPage() {
               </div>
             );
           })}
+
+          {/* টাইপিং ইন্ডিকেটর */}
+          {typingSeats.length > 0 && (
+            <div className="flex items-center gap-1.5 px-1 text-xs text-amber-200/60">
+              <span className="flex gap-0.5">
+                <span className="h-1 w-1 animate-bounce rounded-full bg-amber-300" />
+                <span className="h-1 w-1 animate-bounce rounded-full bg-amber-300 [animation-delay:0.15s]" />
+                <span className="h-1 w-1 animate-bounce rounded-full bg-amber-300 [animation-delay:0.3s]" />
+              </span>
+              <span>
+                {typingSeats.map((s) => `অতিথি ${s}`).join(', ')} লিখছেন...
+              </span>
+            </div>
+          )}
+
           <div ref={chatEndRef} />
         </main>
 
@@ -472,9 +620,18 @@ export default function ChayerAddaPage() {
           </div>
         )}
 
-        {/* ইনপুট বার (Textarea) */}
+        {/* ইনপুট বার (ভেতরে ছোট্ট 💡 আড্ডার টপিক আইকন সহ) */}
         <footer className="border-t border-amber-500/12 bg-[#18110c]/95 px-3 py-2.5 backdrop-blur-md">
-          <form onSubmit={handleSend} className="flex items-end gap-2 rounded-3xl border border-amber-500/20 bg-[#231912]/90 py-1.5 pl-4 pr-1.5">
+          <form onSubmit={handleSend} className="flex items-end gap-2 rounded-3xl border border-amber-500/20 bg-[#231912]/90 py-1.5 pl-2 pr-1.5">
+            <button
+              type="button"
+              onClick={handleIcebreaker}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-amber-300/75 transition hover:bg-amber-500/15 hover:text-amber-300 active:scale-95"
+              title="আড্ডার টপিক আনুন"
+              aria-label="Icebreaker Topic"
+            >
+              <BulbIcon />
+            </button>
             <textarea
               ref={textareaRef}
               rows={1}

@@ -15,9 +15,122 @@ const io = new Server(server, {
 });
 
 const tables = new Map();
+const tableTopicDecks = new Map(); // প্রতিটি টেবিলে যাতে টপিক রিপিট না হয়
 let tableCounter = 1;
 let totalVisitsToday = 0;
 const MAX_SEATS = 4;
+
+// হালকা আড্ডা ও স্ল্যাং এলাউড — শুধু চরম আপত্তিকর/হ্যারাসমেন্ট শব্দগুলো ফিল্টার হবে
+const SEVERE_BAD_WORDS = [
+  'চুদ',
+  'খানকি',
+  'মাগি'
+];
+
+function filterText(text) {
+  let clean = text;
+  SEVERE_BAD_WORDS.forEach((word) => {
+    // শুধু পুরো শব্দ বা স্পষ্ট ব্যবহার হলেই ফিল্টার করবে, অন্য শব্দের মাঝখানে ঢুকে ভুল করবে না
+    const regex = new RegExp(`(^|\\s)${word}(\\s|$|[.,!?])`, 'gi');
+    clean = clean.replace(regex, (match, p1, p2) => `${p1}***${p2}`);
+  });
+  return clean;
+}
+
+// ১. সব সময়ের জন্য (Anytime Topics — "আপনি" ও বাস্তবসম্মত)
+const ANYTIME_TOPICS = [
+  // চা, কফি ও আড্ডা
+  'দুধ চা নাকি রং চা? আর চিনি কতটুকু পছন্দ করেন?',
+  'চায়ের সাথে আপনার কাছে কোনটা বেশি জমে? বিস্কুট, টোস্ট, কেক, নাকি শুধুই চা?',
+  'চা নাকি কফি—কোনটা ছাড়া আপনার দিন ঠিকঠাক শুরু হয় না?',
+  'জীবনে খাওয়া সবচেয়ে ভালো চায়ের দোকানের কোনো গল্প আছে?',
+
+  // খাবারদাবার
+  'কাচ্চি নাকি তেহারি—আপনার ভোট কোন দিকে?',
+  'ফুচকা নাকি চটপটি? আর টকটা কেমন পছন্দ করেন?',
+  'এমন একটা খাবারের নাম বলুন যেটা সবাই খুব পছন্দ করে, কিন্তু আপনার একদমই ভালো লাগে না।',
+  'হুট করে খুব খিদে লাগলে সাধারণত কী খান?',
+
+  // নস্টালজিয়া ও ছোটবেলা
+  'ছোটবেলার কোন জিনিসটা এখন সবচেয়ে বেশি মনে পড়ে?',
+  'স্কুল-কলেজ পালিয়ে কখনো ধরা খেয়েছেন?',
+  'আগে লোডশেডিং হলে কী করতেন? এখন তো কারেন্ট গেলেও সবাই ফোনেই থাকে।',
+  'ছোটবেলার কোন কার্টুনটা এখনও দেখতে মন চায়?',
+
+  // ঘোরাঘুরি, শহর ও আবহাওয়া
+  'পাহাড় নাকি সমুদ্র? হঠাৎ ছুটি পেলে কোনদিকে যাবেন?',
+  'বৃষ্টি নামলে আপনার কী করতে ইচ্ছা করে?',
+  'ঢাকার জ্যামে আটকে থাকলে সময় কাটান কীভাবে?',
+  'ফ্রি প্লেনের টিকিট পেলে কালকেই কোন দেশে যেতেন?',
+  'এমন একটা জায়গার নাম বলুন যেখানে বারবার গেলেও বিরক্ত লাগে না।',
+
+  // গান, মুভি ও বই
+  'এই মুহূর্তে আপনার মাথায় কোন গানটা ঘুরছে?',
+  'এমন একটা মুভি বা নাটক বলুন যেটা যতবার দেখেন ভালো লাগে।',
+  'শেষ কোন সিনেমা বা সিরিজ দেখে সত্যিই মন খারাপ হয়ে গিয়েছিল?',
+  'হুমায়ূন আহমেদের কোন চরিত্রটা আপনার সবচেয়ে ভালো লাগে?',
+
+  // হালকা-ফুলকা ও মজার প্রশ্ন
+  'হঠাৎ ১০ কোটি টাকা পেলে কাল সকালে প্রথম কাজটা কী করবেন?',
+  'মানুষের মন পড়তে পারলে ভালো হতো, নাকি অদৃশ্য হতে পারলে?',
+  'ভবিষ্যৎ দেখার সুযোগ পেলে কি দেখবেন, নাকি সারপ্রাইজই রাখবেন?',
+  'সারাজীবন শুধু একটা খাবার খেয়ে থাকতে হলে কোনটা বেছে নেবেন?',
+  'জীবনের সবচেয়ে অদ্ভুত বা মজার অভিজ্ঞতাটা কী?',
+
+  // রিয়েল লাইফ কথাবার্তা
+  'নিজের কোন অভ্যাসটা অনেক চেষ্টা করেও বদলাতে পারছেন না?',
+  'মন খারাপ হলে সাধারণত কী করেন?',
+  'পড়াশোনা বা কাজের বাইরে ফ্রি টাইমে কী করতে ভালো লাগে?',
+  'একা থাকতে বেশি শান্তি লাগে, নাকি মানুষের সাথে আড্ডায়?',
+  'একটা ছোট ভুল বলুন যেটা করে পরে অনেক কিছু শিখেছেন।',
+  'পাঁচ বছর আগের নিজেকে একটা কথা বলার সুযোগ পেলে কী বলতেন?'
+];
+
+// ২. সময় অনুযায়ী ডাইনামিক টপিক (বাংলাদেশের সময় অনুযায়ী)
+const MORNING_TOPICS = [
+  'আজকের সকালটা কেমন শুরু হলো?',
+  'সকালে নাস্তায় কী খেলেন, নাকি এখনও খাননি?',
+  'সকালবেলা ঘুম থেকে উঠতে আপনার কেমন কষ্ট হয়?'
+];
+
+const AFTERNOON_TOPICS = [
+  'আজকের দিনটা এখন পর্যন্ত কেমন যাচ্ছে?',
+  'দুপুরের খাওয়া হয়েছে? কী দিয়ে খেলেন?',
+  'বিকেলের চায়ের আড্ডাটা সাধারণত কোথায় জমে?'
+];
+
+const NIGHT_TOPICS = [
+  'সারাদিন কেমন গেল?',
+  'আজকে তাড়াতাড়ি ঘুমাবেন, নাকি আরও কিছুক্ষণ জাগার প্ল্যান আছে?',
+  'রাতের বেলা একা বসে সাধারণত কী করতে ভালো লাগে?'
+];
+
+function getTimeBasedTopics() {
+  const hourStr = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Dhaka',
+    hour: 'numeric',
+    hour12: false
+  }).format(new Date());
+  const hour = parseInt(hourStr, 10) % 24;
+
+  if (hour >= 5 && hour < 12) return MORNING_TOPICS;
+  if (hour >= 12 && hour < 18) return AFTERNOON_TOPICS;
+  return NIGHT_TOPICS;
+}
+
+function getNextTopicForTable(tableId) {
+  let deck = tableTopicDecks.get(tableId);
+  if (!deck || deck.length === 0) {
+    // বর্তমান সময়ের টপিক + সব সময়ের টপিক একসাথে শাফেল
+    deck = [...ANYTIME_TOPICS, ...getTimeBasedTopics()];
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    tableTopicDecks.set(tableId, deck);
+  }
+  return deck.pop();
+}
 
 app.get('/stats', (req, res) => {
   res.json({
@@ -26,6 +139,10 @@ app.get('/stats', (req, res) => {
     totalVisitsSinceStart: totalVisitsToday
   });
 });
+
+function broadcastOnlineCount() {
+  io.emit('online_count', io.engine.clientsCount);
+}
 
 function findOrCreateTable(excludeTableId = null) {
   for (const [tableId, members] of tables.entries()) {
@@ -48,6 +165,7 @@ function getAvailableSeat(members) {
 
 io.on('connection', (socket) => {
   let currentTableId = null;
+  broadcastOnlineCount();
 
   const joinTableLogic = (tea = 'দুধ চা', excludeTableId = null) => {
     totalVisitsToday++;
@@ -80,8 +198,9 @@ io.on('connection', (socket) => {
 
   socket.on('send_message', ({ text, replyTo = null }) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
-    const cleanText = (text || '').trim();
-    if (!cleanText) return;
+    const rawText = (text || '').trim();
+    if (!rawText) return;
+    const cleanText = filterText(rawText);
 
     const members = tables.get(currentTableId);
     const sender = members.find((m) => m.id === socket.id);
@@ -99,6 +218,26 @@ io.on('connection', (socket) => {
         minute: '2-digit',
         hour12: true
       })
+    });
+  });
+
+  socket.on('typing', ({ isTyping }) => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+    socket.to(currentTableId).emit('user_typing', {
+      seat: user.seat,
+      isTyping: Boolean(isTyping)
+    });
+  });
+
+  socket.on('send_icebreaker', () => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const topic = getNextTopicForTable(currentTableId);
+    io.to(currentTableId).emit('system_message', {
+      id: `sys_${Date.now()}_${Math.random()}`,
+      text: `💡 আড্ডার টপিক: ${topic}`
     });
   });
 
@@ -139,10 +278,12 @@ io.on('connection', (socket) => {
 
     if (updatedMembers.length === 0) {
       tables.delete(currentTableId);
+      tableTopicDecks.delete(currentTableId);
     } else {
       tables.set(currentTableId, updatedMembers);
       if (leavingUser) {
         io.to(currentTableId).emit('members_updated', { members: updatedMembers });
+        io.to(currentTableId).emit('user_typing', { seat: leavingUser.seat, isTyping: false });
         io.to(currentTableId).emit('system_message', {
           id: `sys_${Date.now()}_${Math.random()}`,
           text: `অতিথি ${leavingUser.seat} টেবিল থেকে উঠে গেছেন`
@@ -153,7 +294,10 @@ io.on('connection', (socket) => {
   };
 
   socket.on('leave_table', handleLeave);
-  socket.on('disconnect', handleLeave);
+  socket.on('disconnect', () => {
+    handleLeave();
+    setTimeout(broadcastOnlineCount, 200);
+  });
 });
 
 const PORT = process.env.PORT || 4000;
