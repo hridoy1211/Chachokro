@@ -1,24 +1,29 @@
-import type { Metadata } from 'next';
-import './globals.css';
+import type { Metadata } from "next";
+import { Hind_Siliguri } from "next/font/google";
+import "./globals.css";
+
+const hindSiliguri = Hind_Siliguri({
+  subsets: ["bengali", "latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-hind-siliguri",
+});
 
 export const metadata: Metadata = {
-  title: 'Chayer Adda',
-  description: 'কোনো লগইন ছাড়াই ৪ জনের টেবিলে বসে অপরিচিতদের সাথে প্রাণখোলা চায়ের আড্ডা।',
-  openGraph: {
-    title: 'Chayer Adda — চায়ের আড্ডা',
-    description: 'কোনো লগইন বা পরিচয় ছাড়াই ৪ জনের টেবিলে বসে আড্ডা দিন।',
-    type: 'website'
-  }
+  title: "চা চক্র — Cha Chokro",
+  description:
+    "চায়ে চুমুক, অচেনা মন, জমুক আড্ডা সারাক্ষণ। কোনো লগইন বা প্রোফাইল নেই।",
 };
 
 export default function RootLayout({
-  children
-}: {
+  children,
+}: Readonly<{
   children: React.ReactNode;
-}) {
+}>) {
   return (
-    <html lang="bn">
-      <body className="bg-[#0d0906] text-amber-50 antialiased">{children}</body>
+    <html lang="bn" className={hindSiliguri.variable}>
+      <body className="font-sans bg-[#0f0c08] text-amber-50 antialiased selection:bg-amber-500/30 selection:text-amber-200">
+        {children}
+      </body>
     </html>
   );
 }

@@ -106,7 +106,7 @@ const CloseIcon = ({ className = 'h-3.5 w-3.5' }) => (
   </svg>
 );
 
-// মৃদু নোটিফিকেশন সাউন্ড (কোনো অডিও ফাইল ছাড়াই Web Audio API দিয়ে)
+// মৃদু নোটিফিকেশন সাউন্ড (কোনো অডিও ফাইল ছাড়াই Web Audio API দিয়ে)
 function playSoftChime() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -126,12 +126,15 @@ function playSoftChime() {
   } catch (e) {}
 }
 
-export default function ChayerAddaPage() {
+export default function ChaChokroPage() {
   const socketRef = useRef(null);
   const chatEndRef = useRef(null);
   const textareaRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const soundEnabledRef = useRef(true);
+
+  const [hasJoined, setHasJoined] = useState(false);
+  const [selectedTea, setSelectedTea] = useState('দুধ চা');
 
   const [connected, setConnected] = useState(false);
   const [onlineCount, setOnlineCount] = useState(1);
@@ -169,7 +172,6 @@ export default function ChayerAddaPage() {
 
     socket.on('connect', () => {
       setConnected(true);
-      socket.emit('join_table', { tea: 'দুধ চা' });
     });
 
     socket.on('online_count', (count) => {
@@ -257,6 +259,13 @@ export default function ChayerAddaPage() {
     return () => clearTimeout(timer);
   }, [me?.tea]);
 
+  const handleJoinTable = () => {
+    setHasJoined(true);
+    if (socketRef.current) {
+      socketRef.current.emit('join_table', { tea: selectedTea });
+    }
+  };
+
   const handleSend = (e) => {
     if (e) e.preventDefault();
     if (!inputText.trim() || !socketRef.current) return;
@@ -320,13 +329,14 @@ export default function ChayerAddaPage() {
     setReplyTo(null);
     setActiveMsgMenu(null);
     setTypingSeats([]);
-    socketRef.current.emit('next_table', { tea: me?.tea || 'দুধ চা' });
+    socketRef.current.emit('next_table', { tea: me?.tea || selectedTea });
   };
 
   const handleRefillTea = (teaName) => {
     if (!socketRef.current) return;
     socketRef.current.emit('refill_tea', { tea: teaName });
     setMe((prev) => (prev ? { ...prev, tea: teaName } : prev));
+    setSelectedTea(teaName);
     setTeaFinished(false);
     setShowTeaPicker(false);
   };
@@ -337,6 +347,96 @@ export default function ChayerAddaPage() {
 
   const doodlePattern = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23d99b52' stroke-width='1.1' stroke-opacity='0.065' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 24h14v7a7 7 0 0 1-7 7h0a7 7 0 0 1-7-7v-7Z'/%3E%3Cpath d='M36 26h2.5a3 3 0 0 1 0 6H36'/%3E%3Cpath d='M20 40h18'/%3E%3Cpath d='M26 18c0 1.5 1 1.5 1 3M31 17c0 1.5 1 1.5 1 3'/%3E%3Ccircle cx='85' cy='30' r='1.5' fill='%23d99b52' fill-opacity='0.07'/%3E%3Cpath d='M82 78h14v7a7 7 0 0 1-7 7h0a7 7 0 0 1-7-7v-7Z'/%3E%3Cpath d='M96 80h2.5a3 3 0 0 1 0 6H96'/%3E%3Cpath d='M80 94h18'/%3E%3Cpath d='M86 72c0 1.5 1 1.5 1 3M91 71c0 1.5 1 1.5 1 3'/%3E%3Cpath d='M26 88c5-5 12-5 12-5s0 7-5 12c-3 3-7 0-7-7Z'/%3E%3Ccircle cx='60' cy='58' r='1.2' fill='%23d99b52' fill-opacity='0.07'/%3E%3Cpath d='M86 24c4-4 10-4 10-4s0 6-4 10c-2.5 2.5-6 0-6-6Z'/%3E%3C/g%3E%3C/svg%3E")`;
 
+  // ১. নতুন স্টার্ট স্ক্রিন (টেবিলে বসার আগে)
+  if (!hasJoined) {
+    return (
+      <main
+        className={`${hindSiliguri.className} min-h-[100dvh] w-full flex items-center justify-center px-4 py-10 bg-[#0d0a07] text-amber-50`}
+        style={{
+          backgroundImage: 'radial-gradient(rgba(217, 155, 67, 0.14) 1px, transparent 1px)',
+          backgroundSize: '24px 24px'
+        }}
+      >
+        <div className="w-full max-w-[460px] rounded-[28px] bg-[#14100b]/95 border border-amber-500/15 shadow-[0_20px_70px_rgba(0,0,0,0.75)] px-7 py-9 sm:px-9 sm:py-10 flex flex-col">
+          {/* হেডার: লোগো + নাম + ব্যাজ */}
+          <div className="flex items-center gap-3 mb-9">
+            <div className="flex items-center justify-center drop-shadow-[0_0_16px_rgba(245,158,11,0.45)]">
+              <TeaCupIcon className="h-10 w-10 text-amber-400" teaType={selectedTea} />
+            </div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-2xl sm:text-[26px] font-bold tracking-tight text-amber-50">
+                চা চক্র
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium text-amber-200/65 bg-amber-500/10 border border-amber-500/20">
+                Cha Chokro
+              </span>
+            </div>
+          </div>
+
+          {/* হুকলাইন টাইটেল */}
+          <h1 className="text-[32px] sm:text-[38px] font-bold leading-[1.22] tracking-tight text-[#f8f3ea] mb-4">
+            চায়ে চুমুক, অচেনা মন,
+            <br />
+            জমুক আড্ডা সারাক্ষণ।
+          </h1>
+
+          {/* সাবটাইটেল */}
+          <p className="text-amber-100/65 text-base sm:text-[17px] mb-6">
+            কোনো লগইন বা প্রোফাইল নেই।
+          </p>
+
+          {/* লাইভ স্ট্যাটাস */}
+          <div className="flex items-center justify-center gap-2 text-sm text-amber-100/75 mb-6">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.7)] animate-pulse" />
+            <span>{onlineCount} জন এখন আড্ডায় আছেন</span>
+          </div>
+
+          {/* সিঙ্গেল ক্লিন বাটন */}
+          <button
+            onClick={handleJoinTable}
+            className="w-full py-4 rounded-full bg-gradient-to-r from-[#ffbf36] via-[#ffc83d] to-[#ffb72b] hover:brightness-105 text-[#14100b] font-bold text-lg shadow-[0_0_32px_rgba(255,191,54,0.35)] active:scale-[0.98] transition-all duration-200 cursor-pointer mb-7"
+          >
+            টেবিলে বসুন
+          </button>
+
+          {/* চায়ের ফ্লেভার সিলেকশন পিল */}
+          <div className="w-full p-2 rounded-2xl bg-[#1a140d] border border-amber-500/15 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-7">
+            {TEA_OPTIONS.map((tea) => {
+              const isActive = selectedTea === tea;
+              return (
+                <button
+                  key={tea}
+                  onClick={() => setSelectedTea(tea)}
+                  className={`px-2.5 py-2 rounded-full text-xs sm:text-[13px] font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? 'bg-[#261c10] text-amber-300 border border-amber-400/80 shadow-[0_0_12px_rgba(251,191,36,0.2)]'
+                      : 'bg-[#1f1810] text-amber-100/75 border border-amber-500/10 hover:border-amber-500/30'
+                  }`}
+                >
+                  <TeaCupIcon className="h-3.5 w-3.5" teaType={tea} />
+                  <span>{tea}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* নিচের প্রাইভেসি ব্যাজ ও টেক্সট */}
+          <div className="flex flex-col items-center gap-2.5">
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#1e170f] border border-amber-500/15 text-amber-200/80 text-xs font-medium">
+              <span>🔒</span>
+              <span>জিরো হিস্ট্রি</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs sm:text-sm text-amber-100/65">
+              <span className="text-amber-400">✓</span>
+              <span>সাময়িক চ্যাট</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ২. আসল চ্যাট রুম ইন্টারফেস (টেবিলে বসার পর)
   return (
     <div
       className={`${hindSiliguri.className} flex h-[100dvh] w-full justify-center bg-[#0d0906] text-amber-50 md:py-4`}
@@ -347,10 +447,10 @@ export default function ChayerAddaPage() {
         {/* টপ হেডার */}
         <header className="flex items-center justify-between border-b border-amber-500/12 bg-[#1c140e]/95 px-3.5 py-2.5 backdrop-blur-sm">
           <div className="flex items-center gap-2">
-            <TeaCupIcon className="h-7 w-7 text-amber-400" teaType={me?.tea || 'দুধ চা'} />
+            <TeaCupIcon className="h-7 w-7 text-amber-400" teaType={me?.tea || selectedTea} />
             <div className="flex flex-col">
               <h1 className="text-[17px] leading-tight font-bold tracking-wide text-amber-50">
-                চায়ের আড্ডা
+                চা চক্র
               </h1>
               <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-400/90">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
@@ -435,7 +535,7 @@ export default function ChayerAddaPage() {
           {(teaFinished || showTeaPicker) && (
             <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-amber-500/25 bg-[#120c08] p-2">
               <span className="mr-1 text-xs font-medium text-amber-300">
-                {teaFinished ? '৩ মিনিট হয়ে গেছে, চা শেষ! রিফিল করুন:' : 'চা বেছে নিন:'}
+                {teaFinished ? '৩ মিনিট হয়ে গেছে, চা শেষ! রিফিল করুন:' : 'চা বেছে নিন:'}
               </span>
               {TEA_OPTIONS.map((teaName) => (
                 <button
@@ -620,7 +720,7 @@ export default function ChayerAddaPage() {
           </div>
         )}
 
-        {/* ইনপুট বার (ভেতরে ছোট্ট 💡 আড্ডার টপিক আইকন সহ) */}
+        {/* ইনপুট বার */}
         <footer className="border-t border-amber-500/12 bg-[#18110c]/95 px-3 py-2.5 backdrop-blur-md">
           <form onSubmit={handleSend} className="flex items-end gap-2 rounded-3xl border border-amber-500/20 bg-[#231912]/90 py-1.5 pl-2 pr-1.5">
             <button
@@ -664,7 +764,7 @@ export default function ChayerAddaPage() {
               অন্য টেবিলে যাবেন?
             </h3>
             <p className="mb-5 text-xs text-amber-100/65">
-              বর্তমান আড্ডা ছেড়ে আপনি নতুন অতিথিদের টেবিলে চলে যাবেন।
+              বর্তমান আড্ডা ছেড়ে আপনি নতুন অতিথিদের টেবিলে চলে যাবেন।
             </p>
             <div className="flex gap-2">
               <button
