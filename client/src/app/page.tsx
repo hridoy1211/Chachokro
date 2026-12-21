@@ -2143,28 +2143,32 @@ export default function ChaChokroPage() {
           </div>
         )}
 
-        {/* মোবাইল-ফ্রেন্ডলি ইনপুট বার (+ বাটন ফর্মের বাইরে আলাদা রাখা হয়েছে) */}
+        {/* মোবাইল-ফ্রেন্ডলি ইনপুট বার (+ বাটন একদম বাইরে আলাদা গোল বাটন) */}
         <footer className={`border-t px-3 py-2 ${t.footerBg}`} onClick={(e) => e.stopPropagation()}>
-          <div className={`flex items-end gap-2 rounded-3xl py-1.5 pl-1.5 pr-1.5 ${t.inputBg}`}>
+          <div className="flex items-end gap-2">
             <button
               type="button"
               onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
               onClick={handleTogglePlusDrawer}
-              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-current/12 transition active:scale-95 ${
+              className={`relative flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-current/12 transition active:scale-95 ${
                 showActionDrawer
                   ? 'bg-[#d98b3c] text-[#110d0a] rotate-45'
-                  : `${t.muted} hover:text-[#d98b3c]`
+                  : `${t.inputBg} ${t.muted} hover:text-[#d98b3c]`
               }`}
               title={copy.moreActionsTitle}
               aria-label={copy.moreActionsTitle}
             >
-              <PlusIcon className="h-4 w-4 transition-transform" />
+              <PlusIcon className="h-4.5 w-4.5 transition-transform" />
               {teaFinished && !showActionDrawer && (
                 <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#d98b3c] ring-2 ring-[#211a14] animate-pulse" />
               )}
             </button>
-            <form onSubmit={handleSend} className="flex flex-1 items-end gap-2">
+
+            <form
+              onSubmit={handleSend}
+              className={`flex flex-1 items-end gap-2 rounded-3xl py-1 pl-4 pr-1.5 ${t.inputBg}`}
+            >
               <textarea
                 ref={textareaRef}
                 rows={1}
