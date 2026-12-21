@@ -13,7 +13,7 @@ const TEA_STATE_KEY = 'chachokro_tea_state';
 const THEME_KEY = 'chachokro_theme';
 const MUTE_KEY = 'chachokro_muted';
 const LANG_KEY = 'chachokro_lang';
-const TEA_DURATION_MS = 180000; // ৩ মিনিট
+const TEA_DURATION_MS = 300000; // ৫ মিনিট
 
 const UI_TEXT = {
   bn: {
@@ -239,7 +239,7 @@ const showSingleNotification = (title, body, tag) => {
   } catch (e) {}
 };
 
-// সূর্যের মিনিমাল SVG আইকন (তোমার পাঠানো আইকনের মতো)
+// সূর্যের মিনিমাল SVG আইকন
 const SunIcon = ({ className = 'h-4 w-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}>
     <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
@@ -620,6 +620,7 @@ export default function ChaChokroPage() {
       setMe(me);
       setMembers(members);
       setTypingSeats([]);
+      setUnstableSeats([]);
       saveSession({
         tableId: tableId || me?.tableId || null,
         seat: me?.seat,
@@ -637,6 +638,10 @@ export default function ChaChokroPage() {
 
     socket.on('members_updated', ({ members }) => {
       setMembers(members);
+      // কেউ টেবিল ছেড়ে চলে গেলে তার typing ও unstable নেটওয়ার্ক স্ট্যাটাস সাথে সাথে মুছে ফেলা
+      const activeSeats = members.map((m) => m.seat);
+      setUnstableSeats((prev) => prev.filter((s) => activeSeats.includes(s)));
+      setTypingSeats((prev) => prev.filter((s) => activeSeats.includes(s)));
     });
 
     socket.on('user_typing', ({ seat, isTyping }) => {
@@ -657,6 +662,10 @@ export default function ChaChokroPage() {
 
     socket.on('system_message', (sysMsg) => {
       setMessages((prev) => [...prev, { ...sysMsg, type: 'system' }]);
+      if (sysMsg.action === 'leave' && sysMsg.seat) {
+        setUnstableSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
+        setTypingSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
+      }
     });
 
     socket.on('receive_message', (msg) => {
@@ -882,6 +891,8 @@ export default function ChaChokroPage() {
     setFilterWarning('');
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
+      // মোবাইলে মেসেজ পাঠানোর পরও কিবোর্ড খোলা রাখার জন্য ফোকাস ধরে রাখা
+      textareaRef.current.focus();
     }
   };
 
@@ -974,6 +985,10 @@ export default function ChaChokroPage() {
   const seats = [1, 2, 3, 4].map((seatNum) =>
     members.find((m) => m.seat === seatNum) || null
   );
+
+  // সেফটি ফিল্টার: শুধু টেবিলে বর্তমানে থাকা অতিথিদেরই typing ও unstable দেখাবে
+  const activeTypingSeats = typingSeats.filter((s) => members.some((m) => m.seat === s));
+  const activeUnstableSeats = unstableSeats.filter((s) => members.some((m) => m.seat === s));
 
   // ১. স্টার্ট স্ক্রিন (কার্ডের বাইরে সূর্য থিম আইকন ও বাং/EN সুইচসহ)
   if (!hasJoined) {
@@ -1227,77 +1242,98 @@ export default function ChaChokroPage() {
 
                 <div className="my-1 h-[1px] bg-current opacity-10" />
 
-                <button
-                  onClick={() => {
-                    setShowLangSubmenu((prev) => !prev);
-                    setShowThemeSubmenu(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <GlobeIcon />
-                    <span>{copy.language}</span>
-                  </span>
-                  <span className="text-[10px] opacity-60">{lang === 'bn' ? 'বাংলা' : 'EN'}</span>
-                </button>
+                {/* Language ফ্লোটিং সাবমেনু */}
+                <div className="relative">
+                  <button
+                    onClick={() => {
+                      setShowLangSubmenu((prev) => !prev);
+                      setShowThemeSubmenu(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <GlobeIcon />
+                      <span>{copy.language}</span>
+                    </span>
+                    <span className="text-[10px] opacity-60">{lang === 'bn' ? 'বাংলা' : 'EN'}</span>
+                  </button>
 
-                {showLangSubmenu && (
-                  <div className="mt-1 space-y-0.5 rounded-xl bg-black/10 p-1">
-                    {[
-                      { id: 'bn', label: 'বাংলা' },
-                      { id: 'en', label: 'English' }
-                    ].map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => {
-                          changeLang(item.id);
-                          setShowLangSubmenu(false);
-                        }}
-                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] transition ${
-                          lang === item.id
-                            ? 'bg-[#d98b3c] font-semibold text-[#110d0a]'
-                            : 'hover:bg-[#d98b3c]/15'
-                        }`}
-                      >
-                        <span>{item.label}</span>
-                        {lang === item.id && <span>✓</span>}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                  {showLangSubmenu && (
+                    <div
+                      style={{
+                        backdropFilter: 'blur(24px)',
+                        WebkitBackdropFilter: 'blur(24px)'
+                      }}
+                      className={`absolute right-full top-0 mr-2 z-50 w-28 rounded-2xl border p-1 shadow-xl ${t.menuBg}`}
+                    >
+                      {[
+                        { id: 'bn', label: 'বাংলা' },
+                        { id: 'en', label: 'English' }
+                      ].map((item) => (
+                        <button
+                          key={item.id}
+                          onClick={() => {
+                            changeLang(item.id);
+                            setShowLangSubmenu(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[11px] transition ${
+                            lang === item.id
+                              ? 'bg-[#d98b3c] font-semibold text-[#110d0a]'
+                              : 'hover:bg-[#d98b3c]/15'
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          {lang === item.id && <span>✓</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
-                <button
-                  onClick={() => {
-                    setShowThemeSubmenu((prev) => !prev);
-                    setShowLangSubmenu(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <PaletteIcon />
-                    <span>{copy.theme}</span>
-                  </span>
-                  <span className="text-[10px] opacity-60">{copy.themeLabels[theme]}</span>
-                </button>
+                {/* Theme ফ্লোটিং সাবমেনু */}
+                <div className="relative">
+                  <button
+                    onClick={() => {
+                      setShowThemeSubmenu((prev) => !prev);
+                      setShowLangSubmenu(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <PaletteIcon />
+                      <span>{copy.theme}</span>
+                    </span>
+                    <span className="text-[10px] opacity-60">{copy.themeLabels[theme]}</span>
+                  </button>
 
-                {showThemeSubmenu && (
-                  <div className="mt-1 space-y-0.5 rounded-xl bg-black/10 p-1">
-                    {['system', 'light', 'dark'].map((mode) => (
-                      <button
-                        key={mode}
-                        onClick={() => changeTheme(mode)}
-                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] transition ${
-                          theme === mode
-                            ? 'bg-[#d98b3c] font-semibold text-[#110d0a]'
-                            : 'hover:bg-[#d98b3c]/15'
-                        }`}
-                      >
-                        <span>{copy.themeLabels[mode]}</span>
-                        {theme === mode && <span>✓</span>}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                  {showThemeSubmenu && (
+                    <div
+                      style={{
+                        backdropFilter: 'blur(24px)',
+                        WebkitBackdropFilter: 'blur(24px)'
+                      }}
+                      className={`absolute right-full top-0 mr-2 z-50 w-28 rounded-2xl border p-1 shadow-xl ${t.menuBg}`}
+                    >
+                      {['system', 'light', 'dark'].map((mode) => (
+                        <button
+                          key={mode}
+                          onClick={() => {
+                            changeTheme(mode);
+                            setShowThemeSubmenu(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[11px] transition ${
+                            theme === mode
+                              ? 'bg-[#d98b3c] font-semibold text-[#110d0a]'
+                              : 'hover:bg-[#d98b3c]/15'
+                          }`}
+                        >
+                          <span>{copy.themeLabels[mode]}</span>
+                          {theme === mode && <span>✓</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1388,9 +1424,9 @@ export default function ChaChokroPage() {
           )}
         </section>
 
-        {/* স্মার্ট টপ রিফিল ব্যানার */}
+        {/* ডেস্কটপে টপ রিফিল ব্যানার */}
         {teaFinished && (
-          <div className="relative z-10 mx-3 mt-2.5 rounded-2xl border border-red-500/45 bg-red-500/10 px-3 py-2.5 text-center">
+          <div className="relative z-10 mx-3 mt-2.5 hidden rounded-2xl border border-red-500/45 bg-red-500/10 px-3 py-2.5 text-center md:block">
             <p className="mb-2 text-xs font-medium text-red-400">
               {copy.teaFinishedWarn}
             </p>
@@ -1568,7 +1604,7 @@ export default function ChaChokroPage() {
             );
           })}
 
-          {typingSeats.length > 0 && (
+          {activeTypingSeats.length > 0 && (
             <div className={`flex items-center gap-1.5 px-1 text-xs ${t.muted}`}>
               <span className="flex gap-0.5">
                 <span className="h-1 w-1 animate-bounce rounded-full bg-[#d98b3c]" />
@@ -1576,16 +1612,16 @@ export default function ChaChokroPage() {
                 <span className="h-1 w-1 animate-bounce rounded-full bg-[#d98b3c] [animation-delay:0.3s]" />
               </span>
               <span>
-                {copy.typing(typingSeats.map((s) => copy.guest(s)).join(', '))}
+                {copy.typing(activeTypingSeats.map((s) => copy.guest(s)).join(', '))}
               </span>
             </div>
           )}
 
-          {unstableSeats.length > 0 && (
+          {activeUnstableSeats.length > 0 && (
             <div className="flex items-center gap-1.5 px-1 text-xs text-[#d98b3c]">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#d98b3c]" />
               <span>
-                {copy.unstable(unstableSeats.map((s) => copy.guest(s)).join(', '))}
+                {copy.unstable(activeUnstableSeats.map((s) => copy.guest(s)).join(', '))}
               </span>
             </div>
           )}
@@ -1616,6 +1652,28 @@ export default function ChaChokroPage() {
           </div>
         )}
 
+        {/* মোবাইলে ইনপুট বারের ঠিক ওপরেই রিফিল ব্যানার (কিবোর্ড খোলা থাকলেও দেখা যাবে) */}
+        {teaFinished && (
+          <div className="mx-3 mb-2 rounded-2xl border border-red-500/50 bg-red-500/10 px-2.5 py-2 text-center md:hidden">
+            <p className="mb-1.5 text-[11px] font-medium text-red-400">
+              {copy.teaFinishedWarn}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {TEA_OPTIONS.map((teaName) => (
+                <button
+                  key={teaName}
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => handleRefillTea(teaName)}
+                  className="rounded-full border border-[#d98b3c]/35 bg-[#2a1f16]/90 px-2.5 py-1 text-[10.5px] font-medium text-[#e5a663] transition hover:bg-[#d98b3c] hover:text-[#110d0a] active:scale-95"
+                >
+                  {teaName}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* স্লিম রিপ্লাই প্রিভিউ বার */}
         {replyTo && (
           <div className={`flex items-center justify-between border-t px-3.5 py-2 text-xs ${t.footerBg}`}>
@@ -1642,6 +1700,8 @@ export default function ChaChokroPage() {
           <form onSubmit={handleSend} className={`flex items-end gap-2 rounded-3xl py-1.5 pl-2 pr-1.5 ${t.inputBg}`}>
             <button
               type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={handleIcebreaker}
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:text-[#d98b3c] active:scale-95 ${t.muted}`}
               title={copy.topicTitle}
@@ -1661,6 +1721,8 @@ export default function ChaChokroPage() {
             <button
               type="submit"
               disabled={!inputText.trim()}
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d98b3c] text-[#110d0a] transition hover:bg-[#e59a4d] disabled:opacity-30 active:scale-95"
               aria-label="Send"
             >
