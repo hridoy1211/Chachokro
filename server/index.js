@@ -9,19 +9,29 @@ app.use(cors());
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: "*",
-    methods: ["GET", "POST"]
-  }
+    origin: '*',
+    methods: ['GET', 'POST']
+  },
+  pingInterval: 10000,
+  pingTimeout: 8000
 });
+
+// ========================
+// কনস্ট্যান্ট ও স্টেট
+// ========================
+const MAX_SEATS = 4;
+const OFFLINE_CLEANUP_MS = 15 * 60 * 1000; // ১৫ মিনিট টানা অফলাইন থাকলে চুপচাপ সিট খালি হবে
 
 const tables = new Map();
 const tableTopicDecks = new Map();
-const pendingDisconnects = new Map(); // রিফ্রেশ/নেটওয়ার্ক আনস্টেবল গ্রেস পিরিয়ড (১২ সেকেন্ড)
-let tableCounter = 1;
-let totalVisitsToday = 0;
-const MAX_SEATS = 4;
+const offlineTimers = new Map();
 
-// বাংলাদেশ সময় (Asia/Dhaka) বের করার ফাংশন
+let tableCounter = 1;
+let totalVisitsSinceStart = 0;
+
+// ========================
+// হেলপার ফাংশন
+// ========================
 function getBDTime() {
   return new Date().toLocaleTimeString('en-US', {
     timeZone: 'Asia/Dhaka',
@@ -31,12 +41,7 @@ function getBDTime() {
   });
 }
 
-// চরম আপত্তিকর/হ্যারাসমেন্ট শব্দ ফিল্টার
-const SEVERE_BAD_WORDS = [
-  'চুদ',
-  'খানকি',
-  'মাগি'
-];
+const SEVERE_BAD_WORDS = ['চুদ', 'খানকি', 'মাগি'];
 
 function filterText(text) {
   let clean = text;
@@ -126,14 +131,6 @@ function getNextTopicForTable(tableId) {
   return deck.pop();
 }
 
-app.get('/stats', (req, res) => {
-  res.json({
-    onlineUsers: io.engine.clientsCount,
-    activeTables: tables.size,
-    totalVisitsSinceStart: totalVisitsToday
-  });
-});
-
 function broadcastOnlineCount() {
   io.emit('online_count', io.engine.clientsCount);
 }
@@ -157,22 +154,55 @@ function getAvailableSeat(members) {
   return 1;
 }
 
+function clearOfflineTimer(tableId, seat) {
+  const key = `${tableId}_${seat}`;
+  if (offlineTimers.has(key)) {
+    clearTimeout(offlineTimers.get(key));
+    offlineTimers.delete(key);
+  }
+}
+
+// ক্লায়েন্টে পাঠানোর জন্য মেম্বার লিস্টের নিরাপদ কপি
+function serializeMembers(members) {
+  return members.map(({ id, seat, tea, online }) => ({
+    id,
+    seat,
+    tea,
+    online: online !== false
+  }));
+}
+
+// ========================
+// HTTP এন্ডপয়েন্ট
+// ========================
+app.get('/stats', (req, res) => {
+  res.json({
+    onlineUsers: io.engine.clientsCount,
+    activeTables: tables.size,
+    totalVisitsSinceStart
+  });
+});
+
+// ========================
+// Socket.io ইভেন্ট
+// ========================
 io.on('connection', (socket) => {
   let currentTableId = null;
   broadcastOnlineCount();
 
-  const joinTableLogic = (tea = 'দুধ চা', excludeTableId = null) => {
-    totalVisitsToday++;
+  const joinTable = (tea = 'দুধ চা', excludeTableId = null) => {
+    totalVisitsSinceStart++;
     currentTableId = findOrCreateTable(excludeTableId);
     const members = tables.get(currentTableId);
     const seat = getAvailableSeat(members);
 
-    const newUser = { id: socket.id, seat, tea };
+    const newUser = { id: socket.id, seat, tea, online: true };
     members.push(newUser);
     socket.join(currentTableId);
 
-    socket.emit('joined', { me: newUser, members, tableId: currentTableId });
-    socket.to(currentTableId).emit('members_updated', { members });
+    const payload = serializeMembers(members);
+    socket.emit('joined', { me: newUser, members: payload, tableId: currentTableId });
+    socket.to(currentTableId).emit('members_updated', { members: payload });
     io.to(currentTableId).emit('system_message', {
       id: `sys_${Date.now()}_${Math.random()}`,
       action: 'join',
@@ -182,59 +212,141 @@ io.on('connection', (socket) => {
     });
   };
 
+  // নিজে থেকে টেবিল ছাড়া (Next / End Chat / Home)
+  const leaveTableExplicitly = () => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const leavingTableId = currentTableId;
+    const members = tables.get(leavingTableId);
+    const leavingUser = members.find((m) => m.id === socket.id);
+
+    socket.leave(leavingTableId);
+    currentTableId = null;
+
+    if (!leavingUser) return;
+
+    clearOfflineTimer(leavingTableId, leavingUser.seat);
+    const updatedMembers = members.filter((m) => m.id !== socket.id);
+
+    if (updatedMembers.length === 0) {
+      tables.delete(leavingTableId);
+      tableTopicDecks.delete(leavingTableId);
+      return;
+    }
+
+    tables.set(leavingTableId, updatedMembers);
+    const payload = serializeMembers(updatedMembers);
+
+    // সাথে সাথে সিট খালি করা ও typing/network ক্লিন করা
+    io.to(leavingTableId).emit('members_updated', { members: payload });
+    io.to(leavingTableId).emit('user_typing', { seat: leavingUser.seat, isTyping: false });
+    io.to(leavingTableId).emit('network_status', { seat: leavingUser.seat, unstable: false });
+    io.to(leavingTableId).emit('system_message', {
+      id: `sys_${Date.now()}_${Math.random()}`,
+      action: 'leave',
+      seat: leavingUser.seat,
+      text: `অতিথি ${leavingUser.seat} টেবিল থেকে উঠে গেছেন`
+    });
+  };
+
+  // ফোন লক / চার্জে রাখা / সাময়িক নেটওয়ার্ক ড্রপ (উঠে গেছেন মেসেজ যাবে না)
+  const markUserOffline = () => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const tableId = currentTableId;
+    const members = tables.get(tableId);
+    const user = members.find((m) => m.id === socket.id);
+
+    currentTableId = null;
+    if (!user) return;
+
+    user.online = false;
+    const payload = serializeMembers(members);
+
+    io.to(tableId).emit('members_updated', { members: payload });
+    io.to(tableId).emit('user_typing', { seat: user.seat, isTyping: false });
+    io.to(tableId).emit('network_status', { seat: user.seat, unstable: false });
+
+    // অনেকক্ষণ (১৫ মিনিট) না ফিরলে মেমোরি বাঁচাতে চুপচাপ সিট খালি করে দেওয়া
+    clearOfflineTimer(tableId, user.seat);
+    const timer = setTimeout(() => {
+      offlineTimers.delete(`${tableId}_${user.seat}`);
+      const latestMembers = tables.get(tableId);
+      if (!latestMembers) return;
+
+      const target = latestMembers.find((m) => m.seat === user.seat);
+      if (target && target.online === false) {
+        const remaining = latestMembers.filter((m) => m.seat !== user.seat);
+        if (remaining.length === 0) {
+          tables.delete(tableId);
+          tableTopicDecks.delete(tableId);
+        } else {
+          tables.set(tableId, remaining);
+          io.to(tableId).emit('members_updated', { members: serializeMembers(remaining) });
+        }
+      }
+    }, OFFLINE_CLEANUP_MS);
+
+    offlineTimers.set(`${tableId}_${user.seat}`, timer);
+  };
+
   socket.on('join_table', ({ tea = 'দুধ চা' } = {}) => {
-    if (currentTableId) handleLeave(true);
-    joinTableLogic(tea, null);
+    if (currentTableId) leaveTableExplicitly();
+    joinTable(tea, null);
   });
 
-  // রিফ্রেশ ও নেটওয়ার্ক রিকানেক্ট প্রোটেকশন
   socket.on('reconnect_table', ({ tableId, seat, tea = 'দুধ চা' } = {}) => {
-    if (currentTableId) handleLeave(true);
-    const pendingKey = `${tableId}_${seat}`;
-    if (pendingDisconnects.has(pendingKey)) {
-      clearTimeout(pendingDisconnects.get(pendingKey));
-      pendingDisconnects.delete(pendingKey);
+    if (currentTableId) leaveTableExplicitly();
+    if (!tableId || !tables.has(tableId)) {
+      joinTable(tea, null);
+      return;
     }
 
-    // টেবিলটি খালি হওয়ার কারণে ডিলিটের অপেক্ষায় থাকলেও সেটি বাতিল করো
-    const tableDeleteKey = `del_${tableId}`;
-    if (pendingDisconnects.has(tableDeleteKey)) {
-      clearTimeout(pendingDisconnects.get(tableDeleteKey));
-      pendingDisconnects.delete(tableDeleteKey);
+    const members = tables.get(tableId);
+    clearOfflineTimer(tableId, seat);
+
+    // আগে থেকেই এই সিটে থাকলে (offline থেকে ফিরলে) চুপচাপ online: true করে দাও
+    const existingMember = members.find((m) => m.seat === seat);
+    if (existingMember && existingMember.online === false) {
+      existingMember.id = socket.id;
+      existingMember.online = true;
+      existingMember.tea = tea || existingMember.tea;
+      currentTableId = tableId;
+      socket.join(currentTableId);
+
+      const payload = serializeMembers(members);
+      socket.emit('joined', { me: existingMember, members: payload, tableId: currentTableId });
+      socket.to(currentTableId).emit('members_updated', { members: payload });
+      io.to(currentTableId).emit('network_status', { seat: existingMember.seat, unstable: false });
+      return;
     }
 
-    if (tableId && tables.has(tableId)) {
-      const members = tables.get(tableId);
-      if (members.length < MAX_SEATS) {
-        const targetSeat = members.some((m) => m.seat === seat)
-          ? getAvailableSeat(members)
-          : seat;
+    // সিট খালি থাকলে নতুন করে বসাও
+    if (members.length < MAX_SEATS) {
+      const targetSeat = existingMember ? getAvailableSeat(members) : seat;
+      const user = { id: socket.id, seat: targetSeat, tea, online: true };
+      members.push(user);
+      currentTableId = tableId;
+      socket.join(currentTableId);
 
-        currentTableId = tableId;
-        const user = { id: socket.id, seat: targetSeat, tea };
-        members.push(user);
-        socket.join(currentTableId);
-
-        socket.emit('joined', { me: user, members, tableId: currentTableId });
-        socket.to(currentTableId).emit('members_updated', { members });
-        io.to(currentTableId).emit('network_status', { seat: targetSeat, unstable: false });
-        return;
-      }
+      const payload = serializeMembers(members);
+      socket.emit('joined', { me: user, members: payload, tableId: currentTableId });
+      socket.to(currentTableId).emit('members_updated', { members: payload });
+      io.to(currentTableId).emit('network_status', { seat: targetSeat, unstable: false });
+      return;
     }
-    joinTableLogic(tea, null);
+
+    joinTable(tea, null);
   });
 
   socket.on('next_table', ({ tea = 'দুধ চা' } = {}) => {
     const oldTableId = currentTableId;
-    if (currentTableId) handleLeave(true);
-    joinTableLogic(tea, oldTableId);
+    if (currentTableId) leaveTableExplicitly();
+    joinTable(tea, oldTableId);
   });
 
   socket.on('send_message', ({ text, replyTo = null }) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
     const rawText = (text || '').trim();
     if (!rawText) return;
-    const cleanText = filterText(rawText);
 
     const members = tables.get(currentTableId);
     const sender = members.find((m) => m.id === socket.id);
@@ -244,7 +356,7 @@ io.on('connection', (socket) => {
       id: `msg_${Date.now()}_${Math.random()}`,
       seat: sender.seat,
       tea: sender.tea,
-      text: cleanText,
+      text: filterText(rawText),
       replyTo,
       reactions: {},
       time: getBDTime()
@@ -291,6 +403,7 @@ io.on('connection', (socket) => {
     if (!user) return;
 
     user.tea = tea;
+    io.to(currentTableId).emit('members_updated', { members: serializeMembers(members) });
     io.to(currentTableId).emit('system_message', {
       id: `sys_${Date.now()}_${Math.random()}`,
       action: 'refill',
@@ -300,76 +413,10 @@ io.on('connection', (socket) => {
     });
   });
 
-  const handleLeave = (immediate = true) => {
-    if (!currentTableId || !tables.has(currentTableId)) return;
-    const leavingTableId = currentTableId;
-    const members = tables.get(leavingTableId);
-    const leavingUser = members.find((m) => m.id === socket.id);
+  socket.on('leave_table', () => leaveTableExplicitly());
 
-    const updatedMembers = members.filter((m) => m.id !== socket.id);
-    socket.leave(leavingTableId);
-    currentTableId = null;
-
-    tables.set(leavingTableId, updatedMembers);
-
-    // একা থাকা অবস্থায় রিফ্রেশ দিলে সাথে সাথে টেবিল ডিলিট না করে ১২ সেকেন্ড অপেক্ষা করবে
-    if (updatedMembers.length === 0) {
-      if (immediate) {
-        tables.delete(leavingTableId);
-        tableTopicDecks.delete(leavingTableId);
-      } else {
-        const tableDeleteKey = `del_${leavingTableId}`;
-        if (pendingDisconnects.has(tableDeleteKey)) {
-          clearTimeout(pendingDisconnects.get(tableDeleteKey));
-        }
-        const delTimer = setTimeout(() => {
-          pendingDisconnects.delete(tableDeleteKey);
-          const latest = tables.get(leavingTableId) || [];
-          if (latest.length === 0) {
-            tables.delete(leavingTableId);
-            tableTopicDecks.delete(leavingTableId);
-          }
-        }, 12000);
-        pendingDisconnects.set(tableDeleteKey, delTimer);
-      }
-      return;
-    }
-
-    if (!leavingUser) return;
-
-    const finalizeLeave = () => {
-      io.to(leavingTableId).emit('system_message', {
-        id: `sys_${Date.now()}_${Math.random()}`,
-        action: 'leave',
-        seat: leavingUser.seat,
-        text: `অতিথি ${leavingUser.seat} টেবিল থেকে উঠে গেছেন`
-      });
-    };
-
-    if (immediate) {
-      finalizeLeave();
-    } else {
-      io.to(leavingTableId).emit('network_status', { seat: leavingUser.seat, unstable: true });
-
-      const pendingKey = `${leavingTableId}_${leavingUser.seat}`;
-      if (pendingDisconnects.has(pendingKey)) {
-        clearTimeout(pendingDisconnects.get(pendingKey));
-      }
-      const timer = setTimeout(() => {
-        pendingDisconnects.delete(pendingKey);
-        const currentMembers = tables.get(leavingTableId) || [];
-        const reconnected = currentMembers.some((m) => m.seat === leavingUser.seat);
-        if (!reconnected) {
-          finalizeLeave();
-        }
-      }, 12000);
-      pendingDisconnects.set(pendingKey, timer);
-    }
-  };
-
-  socket.on('leave_table', () => handleLeave(true));
   socket.on('disconnect', () => {
-    handleLeave(false);
+    markUserOffline();
     setTimeout(broadcastOnlineCount, 200);
   });
 });

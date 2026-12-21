@@ -998,7 +998,7 @@ export default function ChaChokroPage() {
         onClick={() => showHomeThemeMenu && setShowHomeThemeMenu(false)}
       >
         <div className="w-full max-w-[400px] flex flex-col gap-3">
-          {/* কার্ডের বাইরে ডান কর্নারে অ্যালাইন করা ল্যাঙ্গুয়েজ ও সূর্য থিম বাটন */}
+          {/* কার্ডের বাইরে ডান কর্নারে অ্যালাইন করা ল্যাঙ্গুয়েজ ও সূর্য থিম বাটন */}
           <div className="relative flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
             <div className={`inline-flex items-center rounded-full border p-0.5 text-[11px] font-medium ${t.cardBg}`}>
               <button
@@ -1380,13 +1380,24 @@ export default function ChaChokroPage() {
                   className="flex flex-col items-center gap-1 transition active:scale-95 focus:outline-none"
                 >
                   <div
-                    className={`flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition ${
+                    className={`relative flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition ${
                       isMe
                         ? 'bg-[#2a1f16] text-[#e5a663] ring-1 ring-[#d98b3c]/60'
-                        : `${t.inputBg}`
+                        : `${t.inputBg} ${user.online === false ? 'opacity-45' : ''}`
                     }`}
                   >
                     {isMe ? copy.you : seatNum}
+                    {!isMe && (
+                      <span
+                        className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ${
+                          theme === 'light'
+                            ? 'ring-[#f2ede6]'
+                            : theme === 'dark'
+                              ? 'ring-[#0d0d11]'
+                              : 'ring-[#16110d]'
+                        } ${user.online === false ? 'bg-zinc-500' : 'bg-emerald-400'}`}
+                      />
+                    )}
                   </div>
                   <span
                     className={`pt-0.5 text-[10px] leading-[1.45] ${
