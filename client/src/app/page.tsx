@@ -976,7 +976,7 @@ export default function ChaChokroPage() {
     }, 420);
   };
 
-  const handleTouchMove = (e, msgId) => {
+  const handleTouchMove = (e, msgId, isMe) => {
     const deltaX = e.touches[0].clientX - touchStartXRef.current;
     const deltaY = Math.abs(e.touches[0].clientY - touchStartYRef.current);
 
@@ -985,20 +985,23 @@ export default function ChaChokroPage() {
     }
 
     if (swipingMsgId !== msgId) return;
-    if (deltaY > 22 && deltaX < 22) {
+    if (deltaY > 22 && Math.abs(deltaX) < 22) {
       setSwipingMsgId(null);
       setSwipeOffset(0);
       return;
     }
 
-    if (deltaX > 0) {
+    // নিজের মেসেজ হলে বাম পাশে (-), অন্যের মেসেজ হলে ডান পাশে (+)
+    if (isMe && deltaX < 0) {
+      setSwipeOffset(Math.max(deltaX, -68));
+    } else if (!isMe && deltaX > 0) {
       setSwipeOffset(Math.min(deltaX, 68));
     }
   };
 
   const handleTouchEnd = (msg) => {
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
-    if (swipingMsgId === msg.id && swipeOffset >= 46) {
+    if (swipingMsgId === msg.id && Math.abs(swipeOffset) >= 46) {
       setReplyTo(msg);
       textareaRef.current?.focus();
     }
@@ -1849,13 +1852,15 @@ export default function ChaChokroPage() {
                 key={msg.id}
                 className={`relative flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                 onTouchStart={(e) => handleTouchStart(e, msg.id)}
-                onTouchMove={(e) => handleTouchMove(e, msg.id)}
+                onTouchMove={(e) => handleTouchMove(e, msg.id, isMe)}
                 onTouchEnd={() => handleTouchEnd(msg)}
               >
-                {isBeingSwiped && swipeOffset > 8 && (
+                {isBeingSwiped && Math.abs(swipeOffset) > 8 && (
                   <div
-                    className="pointer-events-none absolute top-1/2 left-1 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[#2a1f16] text-[#d98b3c]"
-                    style={{ opacity: Math.min(swipeOffset / 46, 1) }}
+                    className={`pointer-events-none absolute top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[#2a1f16] text-[#d98b3c] ${
+                      isMe ? 'right-1' : 'left-1'
+                    }`}
+                    style={{ opacity: Math.min(Math.abs(swipeOffset) / 46, 1) }}
                   >
                     <ReplyIcon />
                   </div>
