@@ -251,6 +251,7 @@ export default function ChaChokroPage() {
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
   const [showNextModal, setShowNextModal] = useState(false);
   const [showEndChatModal, setShowEndChatModal] = useState(false);
+  const [showNewTableTeaModal, setShowNewTableTeaModal] = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showThemeSubmenu, setShowThemeSubmenu] = useState(false);
   const [theme, setTheme] = useState('system');
@@ -682,9 +683,12 @@ export default function ChaChokroPage() {
     setActiveMsgMenu(null);
   };
 
-  const confirmNextTable = () => {
+  const confirmNextTable = (chosenTea = null) => {
     if (!socketRef.current) return;
+    const teaToUse = chosenTea || me?.tea || selectedTea;
     setShowNextModal(false);
+    setShowNewTableTeaModal(false);
+    setSelectedTea(teaToUse);
     setMessages([]);
     setReplyTo(null);
     setActiveMsgMenu(null);
@@ -696,7 +700,7 @@ export default function ChaChokroPage() {
     clearSession();
     saveTeaState({ finished: false, startedAt: Date.now() });
     startTeaTimer(TEA_DURATION_MS);
-    socketRef.current.emit('next_table', { tea: me?.tea || selectedTea });
+    socketRef.current.emit('next_table', { tea: teaToUse });
   };
 
   const handleRefillTea = (teaName) => {
@@ -995,21 +999,17 @@ export default function ChaChokroPage() {
 
           {messages.map((msg) => {
             if (msg.type === 'system') {
+              // যদি নিজের চলে যাওয়ার মেসেজ হয় (পুরোনো সেশন বা যেকোনো কারণে), দেখাবে না
+              if (msg.action === 'leave' && me && msg.seat === me.seat) {
+                return null;
+              }
+
               let displayText = msg.text;
-              if (me && displayText) {
-                const myLabel = `অতিথি ${me.seat}`;
-                if (displayText.includes(myLabel)) {
-                  displayText = displayText
-                    .replace(myLabel, 'তুমি')
-                    .replace('বসেছেন', 'বসেছো')
-                    .replace('বসলেন', 'বসেছো')
-                    .replace('করলেন', 'করেছো')
-                    .replace('করেছেন', 'করেছো')
-                    .replace('উঠে গেছেন', 'উঠে গেছো')
-                    .replace('উঠে গেলেন', 'উঠে গেছো')
-                    .replace('চলে গেছেন', 'চলে গেছো')
-                    .replace('চলে গেলেন', 'চলে গেছো')
-                    .replace('গেছেন', 'গেছো');
+              if (me && msg.seat === me.seat) {
+                if (msg.action === 'join') {
+                  displayText = `তুমি টেবিলে বসেছো (${msg.tea || me.tea})`;
+                } else if (msg.action === 'refill') {
+                  displayText = `তুমি এক কাপ ${msg.tea || me.tea} রিফিল করেছো ☕`;
                 }
               }
 
@@ -1202,6 +1202,13 @@ export default function ChaChokroPage() {
           </div>
         )}
 
+        {/* চা শেষ হলে শুধু নিজের জন্য লাল বর্ডারের ওয়ার্নিং */}
+        {teaFinished && (
+          <div className="mx-3 mb-2 rounded-2xl border border-red-500/70 bg-red-500/10 px-3.5 py-2 text-center text-xs font-medium text-red-400">
+            ☕ তোমার চা শেষ হয়ে গেছে, রিফিল করো!
+          </div>
+        )}
+
         {/* স্লিম রিপ্লাই প্রিভিউ বার */}
         {replyTo && (
           <div className={`flex items-center justify-between border-t px-3.5 py-2 text-xs ${t.footerBg}`}>
@@ -1283,7 +1290,7 @@ export default function ChaChokroPage() {
                 না, থাকব
               </button>
               <button
-                onClick={confirmNextTable}
+                onClick={() => confirmNextTable()}
                 className="flex-1 rounded-full bg-[#d98b3c] py-2.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d]"
               >
                 হ্যাঁ, অন্য টেবিল
@@ -1323,12 +1330,44 @@ export default function ChaChokroPage() {
               <button
                 onClick={() => {
                   setShowEndChatModal(false);
-                  confirmNextTable();
+                  setShowNewTableTeaModal(true);
                 }}
                 className="flex-1 rounded-full bg-[#d98b3c] py-2.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d]"
               >
                 New Table
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New Table-এ যাওয়ার আগে চা সিলেকশন পপ-আপ */}
+      {showNewTableTeaModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setShowNewTableTeaModal(false)}
+        >
+          <div
+            className={`w-full max-w-xs rounded-3xl p-6 text-center shadow-2xl ${t.modalBg}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-2 flex justify-center">
+              <TeaCupEmblem className="h-10 w-10" />
+            </div>
+            <h3 className="mb-1 text-base font-bold">নতুন টেবিলে কোন চা নেবে?</h3>
+            <p className={`mb-4 text-xs ${t.muted}`}>
+              একটা চা সিলেক্ট করলেই নতুন টেবিলে বসে যাবে।
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {TEA_OPTIONS.map((teaName) => (
+                <button
+                  key={teaName}
+                  onClick={() => confirmNextTable(teaName)}
+                  className="rounded-full border border-[#d98b3c]/30 bg-[#d98b3c]/10 py-2.5 text-xs font-semibold text-[#e5a663] transition hover:bg-[#d98b3c] hover:text-[#110d0a]"
+                >
+                  {teaName}
+                </button>
+              ))}
             </div>
           </div>
         </div>

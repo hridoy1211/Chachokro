@@ -175,6 +175,9 @@ io.on('connection', (socket) => {
     socket.to(currentTableId).emit('members_updated', { members });
     io.to(currentTableId).emit('system_message', {
       id: `sys_${Date.now()}_${Math.random()}`,
+      action: 'join',
+      seat,
+      tea,
       text: `অতিথি ${seat} টেবিলে বসেছেন (${tea})`
     });
   };
@@ -288,9 +291,11 @@ io.on('connection', (socket) => {
     if (!user) return;
 
     user.tea = tea;
-    io.to(currentTableId).emit('members_updated', { members });
     io.to(currentTableId).emit('system_message', {
       id: `sys_${Date.now()}_${Math.random()}`,
+      action: 'refill',
+      seat: user.seat,
+      tea,
       text: `অতিথি ${user.seat} এক কাপ ${tea} রিফিল করলেন ☕`
     });
   });
@@ -333,12 +338,10 @@ io.on('connection', (socket) => {
     if (!leavingUser) return;
 
     const finalizeLeave = () => {
-      io.to(leavingTableId).emit('network_status', { seat: leavingUser.seat, unstable: false });
-      const latestMembers = tables.get(leavingTableId) || [];
-      io.to(leavingTableId).emit('members_updated', { members: latestMembers });
-      io.to(leavingTableId).emit('user_typing', { seat: leavingUser.seat, isTyping: false });
       io.to(leavingTableId).emit('system_message', {
         id: `sys_${Date.now()}_${Math.random()}`,
+        action: 'leave',
+        seat: leavingUser.seat,
         text: `অতিথি ${leavingUser.seat} টেবিল থেকে উঠে গেছেন`
       });
     };
