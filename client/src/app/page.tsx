@@ -468,8 +468,8 @@ const SoundIcon = ({ muted = false, className = 'h-3.5 w-3.5' }) => (
   </svg>
 );
 
-const createInitialStats = (tea, snack) => ({
-  startedAt: Date.now(),
+const createInitialStats = (tea, snack, startedAt = 0) => ({
+  startedAt,
   cups: 1,
   teas: { [tea]: 1 },
   snacks: snack ? { [snack]: 1 } : {},
@@ -534,6 +534,7 @@ export default function ChaChokroPage() {
   const [hasSentFirstMsg, setHasSentFirstMsg] = useState(false);
   const [filterWarning, setFilterWarning] = useState('');
   const [sessionStats, setSessionStats] = useState(() => createInitialStats('দুধ চা', null));
+  const [receiptDurationMin, setReceiptDurationMin] = useState(1);
 
   const t = THEMES[theme] || THEMES.system;
   const copy = UI_TEXT[lang] || UI_TEXT.bn;
@@ -993,7 +994,7 @@ export default function ChaChokroPage() {
     }
 
     clearSession();
-    const freshStats = createInitialStats(selectedTea, selectedSnack);
+    const freshStats = createInitialStats(selectedTea, selectedSnack, Date.now());
     setSessionStats(freshStats);
     saveStats(freshStats);
 
@@ -1170,7 +1171,7 @@ export default function ChaChokroPage() {
     setTeaProgress(100);
     clearSession();
 
-    const freshStats = createInitialStats(teaToUse, snackToUse);
+    const freshStats = createInitialStats(teaToUse, snackToUse, Date.now());
     setSessionStats(freshStats);
     saveStats(freshStats);
     saveTeaState({ finished: false, startedAt: Date.now() });
@@ -1223,7 +1224,6 @@ export default function ChaChokroPage() {
   const activeUnstableSeats = unstableSeats.filter((s) => members.some((m) => m.seat === s));
 
   // রসিদের (Exit Receipt) হিসাব
-  const receiptDurationMin = Math.max(1, Math.round((Date.now() - (sessionStats.startedAt || Date.now())) / 60000));
   const receiptTeaList = Object.entries(sessionStats.teas || {})
     .map(([name, count]) => `${fmtNum(count)} ${name}`)
     .join(', ');
@@ -1505,6 +1505,9 @@ export default function ChaChokroPage() {
                     setShowHeaderMenu(false);
                     setShowThemeSubmenu(false);
                     setShowLangSubmenu(false);
+                    setReceiptDurationMin(
+                    sessionStats.startedAt
+                    ? Math.max(1, Math.round((Date.now() - sessionStats.startedAt) / 60000)): 1);
                     setShowEndChatModal(true);
                   }}
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#e07a5f] transition hover:bg-[#e07a5f]/15"
