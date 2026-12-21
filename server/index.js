@@ -26,9 +26,11 @@ const io = new Server(server, {
 // ========================
 const MAX_SEATS = 4;
 const OFFLINE_CLEANUP_MS = 15 * 60 * 1000; // ১৫ মিনিট টানা অফলাইন থাকলে চুপচাপ সিট খালি হবে
+const VALID_SNACKS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট'];
 
 const tables = new Map();
 const tableTopicDecks = new Map();
+const tablePollDecks = new Map();
 const offlineTimers = new Map();
 
 let tableCounter = 1;
@@ -44,6 +46,15 @@ function getBDTime() {
     minute: '2-digit',
     hour12: true
   });
+}
+
+function normalizeSnack(snack) {
+  if (!snack || snack === 'আর কিছু না মামা' || snack === 'none') return null;
+  return VALID_SNACKS.includes(snack) ? snack : null;
+}
+
+function formatOrderText(tea, snack) {
+  return snack ? `${tea} ও ${snack}` : tea;
 }
 
 const SEVERE_BAD_WORDS = ['চুদ', 'খানকি', 'মাগি'];
@@ -110,6 +121,19 @@ const NIGHT_TOPICS = [
   'রাতের বেলা একা বসে সাধারণত কী করতে ভালো লাগে?'
 ];
 
+const POLL_TOPICS = [
+  { question: 'কাচ্চি নাকি তেহারি?', options: ['কাচ্চি', 'তেহারি'] },
+  { question: 'পাহাড় নাকি সমুদ্র?', options: ['পাহাড়', 'সমুদ্র'] },
+  { question: 'দুধ চা নাকি রং চা?', options: ['দুধ চা', 'রং চা'] },
+  { question: 'ফুচকা নাকি চটপটি?', options: ['ফুচকা', 'চটপটি'] },
+  { question: 'বৃষ্টিতে কোনটা বেশি জমে?', options: ['খিচুড়ি', 'চা ও টা'] },
+  { question: 'ভোরের মানুষ নাকি রাতজাগা?', options: ['ভোরের মানুষ', 'রাতজাগা'] },
+  { question: 'একাই শান্তি নাকি দলবল নিয়ে আড্ডা?', options: ['একাই শান্তি', 'দলবল নিয়ে'] },
+  { question: 'চা নাকি কফি?', options: ['চা', 'কফি'] },
+  { question: 'হুমায়ূন আহমেদের কোনটা সেরা?', options: ['হিমু', 'মিসির আলী'] },
+  { question: 'শীত নাকি বর্ষা?', options: ['শীত', 'বর্ষা'] }
+];
+
 function getTimeBasedTopics() {
   const hourStr = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Dhaka',
@@ -132,6 +156,19 @@ function getNextTopicForTable(tableId) {
       [deck[i], deck[j]] = [deck[j], deck[i]];
     }
     tableTopicDecks.set(tableId, deck);
+  }
+  return deck.pop();
+}
+
+function getNextPollForTable(tableId) {
+  let deck = tablePollDecks.get(tableId);
+  if (!deck || deck.length === 0) {
+    deck = [...POLL_TOPICS];
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    tablePollDecks.set(tableId, deck);
   }
   return deck.pop();
 }
@@ -167,18 +204,24 @@ function clearOfflineTimer(tableId, seat) {
   }
 }
 
-// ক্লায়েন্টে পাঠানোর জন্য মেম্বার লিস্টের নিরাপদ কপি
+function clearTableDecks(tableId) {
+  tableTopicDecks.delete(tableId);
+  tablePollDecks.delete(tableId);
+}
+
+// ক্লায়েন্টে পাঠানোর জন্য মেম্বার লিস্টের নিরাপদ কপি
 function serializeMembers(members) {
-  return members.map(({ id, seat, tea, online }) => ({
+  return members.map(({ id, seat, tea, snack, online }) => ({
     id,
     seat,
     tea,
+    snack: snack || null,
     online: online !== false
   }));
 }
 
 // ========================
-// HTTP এন্ডপয়েন্ট
+// HTTP এন্ডপয়েন্ট
 // ========================
 app.get('/stats', (req, res) => {
   res.json({
@@ -195,13 +238,14 @@ io.on('connection', (socket) => {
   let currentTableId = null;
   broadcastOnlineCount();
 
-  const joinTable = (tea = 'দুধ চা', excludeTableId = null) => {
+  const joinTable = (tea = 'দুধ চা', snack = null, excludeTableId = null) => {
     totalVisitsSinceStart++;
     currentTableId = findOrCreateTable(excludeTableId);
     const members = tables.get(currentTableId);
     const seat = getAvailableSeat(members);
+    const cleanSnack = normalizeSnack(snack);
 
-    const newUser = { id: socket.id, seat, tea, online: true };
+    const newUser = { id: socket.id, seat, tea, snack: cleanSnack, online: true };
     members.push(newUser);
     socket.join(currentTableId);
 
@@ -213,11 +257,12 @@ io.on('connection', (socket) => {
       action: 'join',
       seat,
       tea,
-      text: `অতিথি ${seat} টেবিলে বসেছেন (${tea})`
+      snack: cleanSnack,
+      text: `অতিথি ${seat} টেবিলে বসেছেন (${formatOrderText(tea, cleanSnack)})`
     });
   };
 
-  // নিজে থেকে টেবিল ছাড়া (Next / End Chat / Home)
+  // নিজে থেকে টেবিল ছাড়া (Next / End Chat / Home)
   const leaveTableExplicitly = () => {
     if (!currentTableId || !tables.has(currentTableId)) return;
     const leavingTableId = currentTableId;
@@ -234,7 +279,7 @@ io.on('connection', (socket) => {
 
     if (updatedMembers.length === 0) {
       tables.delete(leavingTableId);
-      tableTopicDecks.delete(leavingTableId);
+      clearTableDecks(leavingTableId);
       return;
     }
 
@@ -253,7 +298,7 @@ io.on('connection', (socket) => {
     });
   };
 
-  // ফোন লক / চার্জে রাখা / সাময়িক নেটওয়ার্ক ড্রপ (উঠে গেছেন মেসেজ যাবে না)
+  // ফোন লক / চার্জে রাখা / সাময়িক নেটওয়ার্ক ড্রপ (উঠে গেছেন মেসেজ যাবে না)
   const markUserOffline = () => {
     if (!currentTableId || !tables.has(currentTableId)) return;
     const tableId = currentTableId;
@@ -270,7 +315,7 @@ io.on('connection', (socket) => {
     io.to(tableId).emit('user_typing', { seat: user.seat, isTyping: false });
     io.to(tableId).emit('network_status', { seat: user.seat, unstable: false });
 
-    // অনেকক্ষণ (১৫ মিনিট) না ফিরলে মেমোরি বাঁচাতে চুপচাপ সিট খালি করে দেওয়া
+    // অনেকক্ষণ (১৫ মিনিট) না ফিরলে মেমোরি বাঁচাতে চুপচাপ সিট খালি করে দেওয়া
     clearOfflineTimer(tableId, user.seat);
     const timer = setTimeout(() => {
       offlineTimers.delete(`${tableId}_${user.seat}`);
@@ -282,7 +327,7 @@ io.on('connection', (socket) => {
         const remaining = latestMembers.filter((m) => m.seat !== user.seat);
         if (remaining.length === 0) {
           tables.delete(tableId);
-          tableTopicDecks.delete(tableId);
+          clearTableDecks(tableId);
         } else {
           tables.set(tableId, remaining);
           io.to(tableId).emit('members_updated', { members: serializeMembers(remaining) });
@@ -293,19 +338,20 @@ io.on('connection', (socket) => {
     offlineTimers.set(`${tableId}_${user.seat}`, timer);
   };
 
-  socket.on('join_table', ({ tea = 'দুধ চা' } = {}) => {
+  socket.on('join_table', ({ tea = 'দুধ চা', snack = null } = {}) => {
     if (currentTableId) leaveTableExplicitly();
-    joinTable(tea, null);
+    joinTable(tea, snack, null);
   });
 
-  socket.on('reconnect_table', ({ tableId, seat, tea = 'দুধ চা' } = {}) => {
+  socket.on('reconnect_table', ({ tableId, seat, tea = 'দুধ চা', snack = null } = {}) => {
     if (currentTableId) leaveTableExplicitly();
     if (!tableId || !tables.has(tableId)) {
-      joinTable(tea, null);
+      joinTable(tea, snack, null);
       return;
     }
 
     const members = tables.get(tableId);
+    const cleanSnack = normalizeSnack(snack);
     clearOfflineTimer(tableId, seat);
 
     // আগে থেকেই এই সিটে থাকলে (offline থেকে ফিরলে) চুপচাপ online: true করে দাও
@@ -314,6 +360,7 @@ io.on('connection', (socket) => {
       existingMember.id = socket.id;
       existingMember.online = true;
       existingMember.tea = tea || existingMember.tea;
+      existingMember.snack = cleanSnack ?? existingMember.snack ?? null;
       currentTableId = tableId;
       socket.join(currentTableId);
 
@@ -327,7 +374,7 @@ io.on('connection', (socket) => {
     // সিট খালি থাকলে নতুন করে বসাও
     if (members.length < MAX_SEATS) {
       const targetSeat = existingMember ? getAvailableSeat(members) : seat;
-      const user = { id: socket.id, seat: targetSeat, tea, online: true };
+      const user = { id: socket.id, seat: targetSeat, tea, snack: cleanSnack, online: true };
       members.push(user);
       currentTableId = tableId;
       socket.join(currentTableId);
@@ -339,13 +386,13 @@ io.on('connection', (socket) => {
       return;
     }
 
-    joinTable(tea, null);
+    joinTable(tea, snack, null);
   });
 
-  socket.on('next_table', ({ tea = 'দুধ চা' } = {}) => {
+  socket.on('next_table', ({ tea = 'দুধ চা', snack = null } = {}) => {
     const oldTableId = currentTableId;
     if (currentTableId) leaveTableExplicitly();
-    joinTable(tea, oldTableId);
+    joinTable(tea, snack, oldTableId);
   });
 
   socket.on('send_message', ({ text, replyTo = null }) => {
@@ -379,12 +426,45 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('send_icebreaker', () => {
+  socket.on('send_icebreaker', ({ kind } = {}) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
+    const members = tables.get(currentTableId);
+    const sender = members.find((m) => m.id === socket.id);
+    if (!sender) return;
+
+    const shouldSendPoll = kind === 'poll' || (kind !== 'topic' && Math.random() < 0.45);
+    if (shouldSendPoll) {
+      const poll = getNextPollForTable(currentTableId);
+      io.to(currentTableId).emit('receive_poll', {
+        id: `poll_${Date.now()}_${Math.random()}`,
+        seat: sender.seat,
+        question: poll.question,
+        options: poll.options,
+        votes: {},
+        time: getBDTime()
+      });
+      return;
+    }
+
     const topic = getNextTopicForTable(currentTableId);
     io.to(currentTableId).emit('system_message', {
       id: `sys_${Date.now()}_${Math.random()}`,
       text: `💡 আড্ডার টপিক: ${topic}`
+    });
+  });
+
+  socket.on('vote_poll', ({ pollId, optionIndex }) => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+
+    if (typeof optionIndex !== 'number' || optionIndex < 0) return;
+
+    io.to(currentTableId).emit('poll_updated', {
+      pollId,
+      optionIndex,
+      seat: user.seat
     });
   });
 
@@ -401,20 +481,26 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('refill_tea', ({ tea }) => {
+  socket.on('refill_tea', ({ tea, snack = null }) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
     const members = tables.get(currentTableId);
     const user = members.find((m) => m.id === socket.id);
     if (!user) return;
 
+    const cleanSnack = normalizeSnack(snack);
     user.tea = tea;
+    user.snack = cleanSnack;
+
     io.to(currentTableId).emit('members_updated', { members: serializeMembers(members) });
     io.to(currentTableId).emit('system_message', {
       id: `sys_${Date.now()}_${Math.random()}`,
       action: 'refill',
       seat: user.seat,
       tea,
-      text: `অতিথি ${user.seat} এক কাপ ${tea} রিফিল করলেন ☕`
+      snack: cleanSnack,
+      text: cleanSnack
+        ? `অতিথি ${user.seat} এক কাপ ${tea} ও সাথে ${cleanSnack} রিফিল করলেন ☕`
+        : `অতিথি ${user.seat} এক কাপ ${tea} রিফিল করলেন ☕`
     });
   });
 
