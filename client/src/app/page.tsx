@@ -10,7 +10,9 @@ const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '☕'
 const QUICK_GREETINGS = ['হাই সবাই! কী নিয়ে আড্ডা চলছে?', 'সালাম! আমিও বসলাম'];
 const SESSION_KEY = 'chachokro_session';
 const MESSAGES_KEY = 'chachokro_messages';
+const TEA_STATE_KEY = 'chachokro_tea_state';
 const THEME_KEY = 'chachokro_theme';
+const TEA_DURATION_MS = 180000; // ৩ মিনিট
 
 const THEMES = {
   system: {
@@ -23,7 +25,7 @@ const THEMES = {
     bubbleOther: 'bg-[#1f1914] text-[#f3ebe1]',
     footerBg: 'bg-[#17120e] border-white/[0.06]',
     inputBg: 'bg-[#211a14]',
-    menuBg: 'bg-[#1d1712] border-white/[0.08] text-[#f3ebe1]',
+    menuBg: 'bg-[#1d1712]/90 border-[#d98b3c]/20 text-[#f3ebe1] backdrop-blur-xl',
     muted: 'text-[#9c8c7e]',
     sysChip: 'bg-[#1d1712] text-[#9c8c7e]',
     modalBg: 'bg-[#19130f] text-[#f3ebe1]'
@@ -38,25 +40,26 @@ const THEMES = {
     bubbleOther: 'bg-white text-[#2a1f16] shadow-xs',
     footerBg: 'bg-[#f6efe6] border-[#2a1f16]/10',
     inputBg: 'bg-[#eae0d3]',
-    menuBg: 'bg-white border-[#2a1f16]/10 text-[#2a1f16]',
+    menuBg: 'bg-white/92 border-[#2a1f16]/15 text-[#2a1f16] backdrop-blur-xl',
     muted: 'text-[#7a6858]',
     sysChip: 'bg-[#e8ded1] text-[#6d5c4d]',
     modalBg: 'bg-[#f6efe6] text-[#2a1f16]'
   },
   dark: {
-    pageBg: 'bg-[#050505] text-[#f3ebe1]',
-    cardBg: 'bg-[#0d0d0d] border-white/[0.08]',
-    shellBg: 'bg-[#0a0a0a]',
-    headerBg: 'bg-[#0d0d0d]/95 border-white/[0.08]',
-    stripBg: 'bg-[#0b0b0b] border-white/[0.08]',
-    bubbleMe: 'bg-[#241b14] text-[#f3ebe1]',
-    bubbleOther: 'bg-[#161616] text-[#f3ebe1]',
-    footerBg: 'bg-[#0d0d0d] border-white/[0.08]',
-    inputBg: 'bg-[#1a1a1a]',
-    menuBg: 'bg-[#161616] border-white/[0.1] text-[#f3ebe1]',
-    muted: 'text-[#8c8c8c]',
-    sysChip: 'bg-[#161616] text-[#8c8c8c]',
-    modalBg: 'bg-[#141414] text-[#f3ebe1]'
+    // প্রিমিয়াম অবসিডিয়ান-চারকোল ডার্ক থিম
+    pageBg: 'bg-[#08080a] text-[#f4f1ed]',
+    cardBg: 'bg-[#0f0f13] border-[#d98b3c]/15',
+    shellBg: 'bg-[#0b0b0e]',
+    headerBg: 'bg-[#0f0f13]/95 border-white/[0.07]',
+    stripBg: 'bg-[#0d0d11] border-white/[0.07]',
+    bubbleMe: 'bg-gradient-to-br from-[#2b1f15] to-[#211811] text-[#f5efe8] border border-[#d98b3c]/15',
+    bubbleOther: 'bg-[#15151a] text-[#ece8e3] border border-white/[0.05]',
+    footerBg: 'bg-[#0f0f13] border-white/[0.07]',
+    inputBg: 'bg-[#18181f]',
+    menuBg: 'bg-[#131318]/92 border-[#d98b3c]/25 text-[#f4f1ed] backdrop-blur-xl',
+    muted: 'text-[#8e8e98]',
+    sysChip: 'bg-[#141419] text-[#9898a3] border border-white/[0.04]',
+    modalBg: 'bg-[#111116] text-[#f4f1ed] border border-white/[0.08]'
   }
 };
 
@@ -83,7 +86,7 @@ const containsRestrictedContact = (rawText = '') => {
   return null;
 };
 
-// ব্রাউজার নোটিফিকেশন হেলপার (একই tag দিয়ে বারবার নতুন বার জমা বন্ধ করে)
+// ব্রাউজার নোটিফিকেশন হেলপার (একই tag দিয়ে বারবার নতুন বার জমা বন্ধ করে)
 const showSingleNotification = (title, body, tag) => {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
@@ -223,6 +226,7 @@ export default function ChaChokroPage() {
   const isTypingRef = useRef(false);
   const warningTimeoutRef = useRef(null);
   const longPressTimerRef = useRef(null);
+  const teaTimerRef = useRef(null);
 
   // Swipe-to-Reply স্টেট
   const touchStartXRef = useRef(0);
@@ -287,10 +291,38 @@ export default function ChaChokroPage() {
     }
   };
 
+  const saveTeaState = (state) => {
+    try {
+      sessionStorage.setItem(TEA_STATE_KEY, JSON.stringify(state));
+    } catch (e) {}
+  };
+
+  const getSavedTeaState = () => {
+    try {
+      const raw = sessionStorage.getItem(TEA_STATE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  };
+
+  const startTeaTimer = (remainingMs = TEA_DURATION_MS) => {
+    if (teaTimerRef.current) clearTimeout(teaTimerRef.current);
+    teaTimerRef.current = setTimeout(() => {
+      setTeaFinished(true);
+      saveTeaState({ finished: true, startedAt: Date.now() - TEA_DURATION_MS });
+      if (typeof document !== 'undefined' && document.hidden) {
+        showSingleNotification('চা চক্র', '☕ তোমার চা শেষ হয়ে গেছে, রিফিল করো!', 'chachokro-tea');
+      }
+    }, Math.max(0, remainingMs));
+  };
+
   const clearSession = () => {
+    if (teaTimerRef.current) clearTimeout(teaTimerRef.current);
     try {
       sessionStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(MESSAGES_KEY);
+      sessionStorage.removeItem(TEA_STATE_KEY);
     } catch (e) {}
   };
 
@@ -310,6 +342,24 @@ export default function ChaChokroPage() {
     if (saved && saved.tableId) {
       setHasJoined(true);
       setSelectedTea(saved.tea || 'দুধ চা');
+
+      // রিফ্রেশ হলেও আগের চা শেষ অবস্থা ধরে রাখা
+      const savedTea = getSavedTeaState();
+      if (savedTea) {
+        if (savedTea.finished) {
+          setTeaFinished(true);
+        } else if (savedTea.startedAt) {
+          const elapsed = Date.now() - savedTea.startedAt;
+          if (elapsed >= TEA_DURATION_MS) {
+            setTeaFinished(true);
+            saveTeaState({ finished: true, startedAt: savedTea.startedAt });
+          } else {
+            setTeaFinished(false);
+            startTeaTimer(TEA_DURATION_MS - elapsed);
+          }
+        }
+      }
+
       try {
         const savedMsgs = sessionStorage.getItem(MESSAGES_KEY);
         if (savedMsgs) {
@@ -341,13 +391,20 @@ export default function ChaChokroPage() {
     socket.on('joined', ({ me, members, tableId }) => {
       setMe(me);
       setMembers(members);
-      setTeaFinished(false);
       setTypingSeats([]);
       saveSession({
         tableId: tableId || me?.tableId || null,
         seat: me?.seat,
         tea: me?.tea || 'দুধ চা'
       });
+
+      // শুধু নতুন করে টেবিলে বসলেই চায়ের টাইমার নতুন করে শুরু হবে
+      const existingTea = getSavedTeaState();
+      if (!existingTea) {
+        setTeaFinished(false);
+        saveTeaState({ finished: false, startedAt: Date.now() });
+        startTeaTimer(TEA_DURATION_MS);
+      }
     });
 
     socket.on('members_updated', ({ members }) => {
@@ -411,6 +468,7 @@ export default function ChaChokroPage() {
     });
 
     return () => {
+      if (teaTimerRef.current) clearTimeout(teaTimerRef.current);
       socket.disconnect();
     };
   }, []);
@@ -427,19 +485,6 @@ export default function ChaChokroPage() {
       sessionStorage.setItem(MESSAGES_KEY, JSON.stringify(messages));
     } catch (e) {}
   }, [messages, hasJoined]);
-
-  // চা শেষের টাইমার + আলাদা নোটিফিকেশন বার (tag: 'chachokro-tea')
-  useEffect(() => {
-    if (!me) return;
-    setTeaFinished(false);
-    const timer = setTimeout(() => {
-      setTeaFinished(true);
-      if (typeof document !== 'undefined' && document.hidden) {
-        showSingleNotification('চা চক্র', '☕ তোমার চা শেষ হয়ে গেছে, রিফিল করো!', 'chachokro-tea');
-      }
-    }, 180000);
-    return () => clearTimeout(timer);
-  }, [me?.tea]);
 
   // অন্য ট্যাবে থাকলে ট্যাব টাইটেলে আলাদা নোটিফিকেশন (মেসেজ vs চা শেষ)
   useEffect(() => {
@@ -519,8 +564,13 @@ export default function ChaChokroPage() {
       } catch (e) {}
     }
 
+    clearSession();
     setHasJoined(true);
     setHasSentFirstMsg(false);
+    setTeaFinished(false);
+    saveTeaState({ finished: false, startedAt: Date.now() });
+    startTeaTimer(TEA_DURATION_MS);
+
     if (socketRef.current) {
       socketRef.current.emit('join_table', { tea: selectedTea });
     }
@@ -642,7 +692,10 @@ export default function ChaChokroPage() {
     setUnstableSeats([]);
     setUnreadCount(0);
     setHasSentFirstMsg(false);
+    setTeaFinished(false);
     clearSession();
+    saveTeaState({ finished: false, startedAt: Date.now() });
+    startTeaTimer(TEA_DURATION_MS);
     socketRef.current.emit('next_table', { tea: me?.tea || selectedTea });
   };
 
@@ -655,6 +708,8 @@ export default function ChaChokroPage() {
     if (saved) saveSession({ ...saved, tea: teaName });
     setTeaFinished(false);
     setShowTeaPicker(false);
+    saveTeaState({ finished: false, startedAt: Date.now() });
+    startTeaTimer(TEA_DURATION_MS);
   };
 
   const seats = [1, 2, 3, 4].map((seatNum) =>
@@ -747,8 +802,8 @@ export default function ChaChokroPage() {
     >
       <div className={`flex h-full w-full flex-col overflow-hidden md:max-w-[440px] md:rounded-[26px] md:border md:border-white/[0.08] md:shadow-2xl ${t.shellBg}`}>
         
-        {/* টপ হেডার */}
-        <header className={`flex items-center justify-between border-b px-3.5 py-2.5 backdrop-blur-md ${t.headerBg}`}>
+        {/* টপ হেডার (relative z-30 যাতে ড্রপডাউন মেনু সবসময় ওপরে থাকে) */}
+        <header className={`relative z-30 flex items-center justify-between border-b px-3.5 py-2.5 backdrop-blur-md ${t.headerBg}`}>
           <div className="flex items-center gap-2.5">
             <TeaCupEmblem className="h-8 w-8" />
             <div className="flex flex-col leading-tight">
@@ -783,7 +838,7 @@ export default function ChaChokroPage() {
             </button>
 
             {showHeaderMenu && (
-              <div className={`absolute right-0 top-10 z-40 w-44 rounded-2xl border p-1.5 shadow-2xl ${t.menuBg}`}>
+              <div className={`absolute right-0 top-10 z-50 w-44 rounded-2xl border p-1.5 shadow-lg ${t.menuBg}`}>
                 <button
                   onClick={handleBackToHomeDirect}
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
@@ -818,7 +873,7 @@ export default function ChaChokroPage() {
                 </button>
 
                 {showThemeSubmenu && (
-                  <div className="mt-1 space-y-0.5 rounded-xl bg-black/10 p-1">
+                  <div className="mt-1 space-y-0.5 rounded-xl bg-black/15 p-1">
                     {['system', 'light', 'dark'].map((mode) => (
                       <button
                         key={mode}
@@ -841,7 +896,7 @@ export default function ChaChokroPage() {
         </header>
 
         {/* ৪টি সিটের মিনিমাল স্ট্রিপ */}
-        <section className={`border-b px-3 py-2.5 ${t.stripBg}`}>
+        <section className={`relative z-10 border-b px-3 py-2.5 ${t.stripBg}`}>
           <div className="grid grid-cols-4 gap-2">
             {seats.map((user, idx) => {
               const seatNum = idx + 1;
@@ -853,7 +908,7 @@ export default function ChaChokroPage() {
                     <div className={`flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-current/20 ${t.muted}`}>
                       <PlusIcon />
                     </div>
-                    <span className={`text-[10px] opacity-60 ${t.muted}`}>খালি</span>
+                    <span className={`pt-0.5 text-[10px] leading-[1.45] opacity-60 ${t.muted}`}>খালি</span>
                   </div>
                 );
               }
@@ -873,7 +928,11 @@ export default function ChaChokroPage() {
                   >
                     {isMe ? 'তুমি' : seatNum}
                   </div>
-                  <span className={`text-[10px] leading-none truncate max-w-full ${teaFinished && isMe ? 'font-semibold text-[#d98b3c]' : t.muted}`}>
+                  <span
+                    className={`pt-0.5 text-[10px] leading-[1.45] ${
+                      teaFinished && isMe ? 'font-semibold text-[#d98b3c]' : t.muted
+                    }`}
+                  >
                     {teaFinished && isMe ? 'রিফিল' : user.tea}
                   </span>
                 </button>
@@ -925,8 +984,11 @@ export default function ChaChokroPage() {
                     .replace('বসলেন', 'বসেছো')
                     .replace('করলেন', 'করেছো')
                     .replace('করেছেন', 'করেছো')
+                    .replace('উঠে গেছেন', 'উঠে গেছো')
                     .replace('উঠে গেলেন', 'উঠে গেছো')
-                    .replace('চলে গেলেন', 'চলে গেছো');
+                    .replace('চলে গেছেন', 'চলে গেছো')
+                    .replace('চলে গেলেন', 'চলে গেছো')
+                    .replace('গেছেন', 'গেছো');
                 }
               }
 
@@ -963,7 +1025,7 @@ export default function ChaChokroPage() {
                 {isMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className={`mb-1 flex items-center gap-0.5 rounded-full border px-2 py-1 shadow-xl ${t.menuBg} ${
+                    className={`mb-1 flex items-center gap-0.5 rounded-full border px-2 py-1 shadow-lg ${t.menuBg} ${
                       isMe ? 'self-end' : 'self-start'
                     }`}
                   >
