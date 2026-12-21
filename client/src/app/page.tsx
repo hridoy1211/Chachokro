@@ -7,6 +7,7 @@ import { io } from 'socket.io-client';
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
 const TEA_OPTIONS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '☕'];
+const SESSION_KEY = 'chachokro_session';
 
 // মিনিমাল ক্লিন আইকনসমূহ
 const TeaCupEmblem = ({ className = 'h-11 w-11' }) => (
@@ -96,6 +97,7 @@ export default function ChaChokroPage() {
   const chatEndRef = useRef(null);
   const textareaRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const isTypingRef = useRef(false);
 
   // Swipe-to-Reply স্টেট
   const touchStartXRef = useRef(0);
@@ -119,23 +121,65 @@ export default function ChaChokroPage() {
   const [teaFinished, setTeaFinished] = useState(false);
   const [showTeaPicker, setShowTeaPicker] = useState(false);
 
+  // sessionStorage থেকে সেশন সেভ/পড়া (রিফ্রেশ প্রোটেকশন)
+  const saveSession = (data) => {
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(data));
+    } catch (e) {}
+  };
+
+  const getSavedSession = () => {
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  };
+
+  const clearSession = () => {
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch (e) {}
+  };
+
   useEffect(() => {
     const socket = io(SOCKET_URL);
     socketRef.current = socket;
 
+    // রিফ্রেশের পর যদি আগের সেশন থাকে, সাথে সাথে চ্যাট রুমে রিকানেক্ট করবে
+    const saved = getSavedSession();
+    if (saved && saved.tableId) {
+      setHasJoined(true);
+      setSelectedTea(saved.tea || 'দুধ চা');
+    }
+
     socket.on('connect', () => {
       setConnected(true);
+      const currentSession = getSavedSession();
+      if (currentSession && currentSession.tableId) {
+        socket.emit('reconnect_table', {
+          tableId: currentSession.tableId,
+          seat: currentSession.seat,
+          tea: currentSession.tea || 'দুধ চা'
+        });
+      }
     });
 
     socket.on('online_count', (count) => {
       setOnlineCount(count);
     });
 
-    socket.on('joined', ({ me, members }) => {
+    socket.on('joined', ({ me, members, tableId }) => {
       setMe(me);
       setMembers(members);
       setTeaFinished(false);
       setTypingSeats([]);
+      saveSession({
+        tableId: tableId || me?.tableId || null,
+        seat: me?.seat,
+        tea: me?.tea || 'দুধ চা'
+      });
     });
 
     socket.on('members_updated', ({ members }) => {
@@ -245,6 +289,14 @@ export default function ChaChokroPage() {
     }
   };
 
+  const stopTyping = () => {
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    if (isTypingRef.current && socketRef.current) {
+      socketRef.current.emit('typing', { isTyping: false });
+      isTypingRef.current = false;
+    }
+  };
+
   const handleSend = (e) => {
     if (e) e.preventDefault();
     if (!inputText.trim() || !socketRef.current) return;
@@ -256,9 +308,7 @@ export default function ChaChokroPage() {
         : null
     });
 
-    socketRef.current.emit('typing', { isTyping: false });
-    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-
+    stopTyping();
     setInputText('');
     setReplyTo(null);
     if (textareaRef.current) {
@@ -276,17 +326,28 @@ export default function ChaChokroPage() {
     }
   };
 
+  // স্মার্ট টাইপিং লজিক: লেখা থাকা পর্যন্ত চালু থাকবে, ১২ সেকেন্ড একদম চুপ থাকলে অফ হবে
   const handleTextareaChange = (e) => {
-    setInputText(e.target.value);
+    const val = e.target.value;
+    setInputText(val);
     e.target.style.height = 'auto';
     e.target.style.height = `${Math.min(e.target.scrollHeight, 100)}px`;
 
-    if (socketRef.current) {
-      socketRef.current.emit('typing', { isTyping: e.target.value.trim().length > 0 });
+    if (!socketRef.current) return;
+
+    const hasText = val.trim().length > 0;
+    if (hasText) {
+      if (!isTypingRef.current) {
+        socketRef.current.emit('typing', { isTyping: true });
+        isTypingRef.current = true;
+      }
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       typingTimeoutRef.current = setTimeout(() => {
         socketRef.current?.emit('typing', { isTyping: false });
-      }, 1500);
+        isTypingRef.current = false;
+      }, 12000); // ১২ সেকেন্ড নিষ্ক্রিয় থাকলে অটো অফ
+    } else {
+      stopTyping();
     }
   };
 
@@ -308,6 +369,7 @@ export default function ChaChokroPage() {
     setReplyTo(null);
     setActiveMsgMenu(null);
     setTypingSeats([]);
+    clearSession();
     socketRef.current.emit('next_table', { tea: me?.tea || selectedTea });
   };
 
@@ -316,6 +378,8 @@ export default function ChaChokroPage() {
     socketRef.current.emit('refill_tea', { tea: teaName });
     setMe((prev) => (prev ? { ...prev, tea: teaName } : prev));
     setSelectedTea(teaName);
+    const saved = getSavedSession();
+    if (saved) saveSession({ ...saved, tea: teaName });
     setTeaFinished(false);
     setShowTeaPicker(false);
   };
@@ -330,7 +394,6 @@ export default function ChaChokroPage() {
       <main className="min-h-[100dvh] w-full flex items-center justify-center px-4 py-6 bg-[#110d0a] text-[#f3ebe1]">
         <div className="w-full max-w-[400px] rounded-[28px] bg-[#17120e] border border-[#d98b3c]/15 px-6 py-8 sm:px-8 sm:py-9 flex flex-col items-center text-center shadow-[0_20px_60px_rgba(0,0,0,0.6)]">
           
-          {/* ব্র্যান্ডিং হেডার: কাপের আইকন + ২ লাইনের নামের সমান হাইট */}
           <div className="flex items-center justify-center gap-3 mb-7">
             <TeaCupEmblem className="h-12 w-12 shrink-0" />
             <div className="flex flex-col items-start justify-center leading-none">
@@ -343,25 +406,21 @@ export default function ChaChokroPage() {
             </div>
           </div>
 
-          {/* হুকলাইন টাইটেল */}
           <h1 className="text-[26px] sm:text-[29px] font-bold leading-[1.3] tracking-tight text-[#f3ebe1] mb-2.5">
             চায়ে চুমুক, অচেনা মন,
             <br />
             জমুক আড্ডা সারাক্ষণ।
           </h1>
 
-          {/* সাবটাইটেল */}
           <p className="text-[#c2b2a3] text-sm mb-5">
             কোনো লগইন বা প্রোফাইল নেই।
           </p>
 
-          {/* লাইভ স্ট্যাটাস */}
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#211913] border border-[#d98b3c]/15 text-xs text-[#e0d3c5] mb-5">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span>{onlineCount} জন এখন আড্ডায় আছেন</span>
           </div>
 
-          {/* সিঙ্গেল ক্লিন বাটন */}
           <button
             onClick={handleJoinTable}
             className="w-full py-3.5 rounded-full bg-[#d98b3c] hover:bg-[#e59a4d] text-[#110d0a] font-bold text-base shadow-[0_6px_24px_rgba(217,139,60,0.25)] active:scale-[0.98] transition-all cursor-pointer mb-5"
@@ -369,7 +428,6 @@ export default function ChaChokroPage() {
             টেবিলে বসুন
           </button>
 
-          {/* চায়ের ফ্লেভার সিলেকশন পিল */}
           <div className="w-full grid grid-cols-4 gap-1.5 mb-6">
             {TEA_OPTIONS.map((tea) => {
               const isActive = selectedTea === tea;
@@ -389,7 +447,6 @@ export default function ChaChokroPage() {
             })}
           </div>
 
-          {/* নিচের প্রাইভেসি ব্যাজ */}
           <div className="w-full pt-4 border-t border-white/[0.06] flex items-center justify-center gap-3 text-[11px] text-[#9c8c7e]">
             <span className="inline-flex items-center gap-1">
               <LockIcon className="h-3 w-3 text-[#d98b3c]" />
@@ -409,17 +466,17 @@ export default function ChaChokroPage() {
       className="flex h-[100dvh] w-full justify-center bg-[#110d0a] text-[#f3ebe1] md:py-4"
       onClick={() => activeMsgMenu && setActiveMsgMenu(null)}
     >
-      <div className="flex h-full w-full flex-col overflow-hidden bg-[#140f0c] md:max-w-[440px] md:rounded-[26px] md:border md:border-[#d98b3c]/15 md:shadow-2xl">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-[#140f0c] md:max-w-[440px] md:rounded-[26px] md:border md:border-white/[0.08] md:shadow-2xl">
         
-        {/* টপ হেডার (সাউন্ড বাটন ছাড়া আরও পরিষ্কার) */}
-        <header className="flex items-center justify-between border-b border-white/[0.07] bg-[#19130f]/95 px-3.5 py-2.5 backdrop-blur-md">
+        {/* টপ হেডার */}
+        <header className="flex items-center justify-between border-b border-white/[0.06] bg-[#17120e]/95 px-3.5 py-2.5 backdrop-blur-md">
           <div className="flex items-center gap-2.5">
             <TeaCupEmblem className="h-8 w-8" />
             <div className="flex flex-col leading-tight">
               <h1 className="text-[15px] font-bold text-[#f3ebe1]">
                 চা চক্র
               </h1>
-              <span className="flex items-center gap-1.5 text-[10px] text-[#b09f90]">
+              <span className="flex items-center gap-1.5 text-[10px] text-[#9c8c7e]">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 {onlineCount} জন অনলাইনে
               </span>
@@ -427,7 +484,7 @@ export default function ChaChokroPage() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="rounded-full border border-white/[0.08] bg-[#211913] px-2.5 py-1 text-[11px] font-medium text-[#d8cabd]">
+            <span className="rounded-full bg-[#211913] px-2.5 py-1 text-[11px] font-medium text-[#d8cabd]">
               {members.length}/4
             </span>
             <button
@@ -441,7 +498,7 @@ export default function ChaChokroPage() {
         </header>
 
         {/* ৪টি সিটের মিনিমাল স্ট্রিপ */}
-        <section className="border-b border-white/[0.07] bg-[#17120e] px-3 py-2.5">
+        <section className="border-b border-white/[0.06] bg-[#16110d] px-3 py-2.5">
           <div className="grid grid-cols-4 gap-2">
             {seats.map((user, idx) => {
               const seatNum = idx + 1;
@@ -450,7 +507,7 @@ export default function ChaChokroPage() {
               if (!user) {
                 return (
                   <div key={seatNum} className="flex flex-col items-center gap-1">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-white/[0.12] bg-[#120e0b] text-[#6e5f53]">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-white/[0.1] text-[#6e5f53]">
                       <PlusIcon />
                     </div>
                     <span className="text-[10px] text-[#6e5f53]">খালি</span>
@@ -465,15 +522,15 @@ export default function ChaChokroPage() {
                   className="flex flex-col items-center gap-1 transition active:scale-95 focus:outline-none"
                 >
                   <div
-                    className={`flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold border transition ${
+                    className={`flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition ${
                       isMe
-                        ? 'border-[#d98b3c] bg-[#2a1f16] text-[#e5a663]'
-                        : 'border-white/[0.1] bg-[#211a14] text-[#e0d3c5]'
+                        ? 'bg-[#2a1f16] text-[#e5a663] ring-1 ring-[#d98b3c]/60'
+                        : 'bg-[#211a14] text-[#e0d3c5]'
                     }`}
                   >
                     {isMe ? 'তুমি' : seatNum}
                   </div>
-                  <span className={`text-[10px] leading-none truncate max-w-full ${teaFinished && isMe ? 'font-semibold text-[#e5a663]' : 'text-[#9c8c7e]'}`}>
+                  <span className={`text-[10px] leading-none truncate max-w-full ${teaFinished && isMe ? 'font-semibold text-[#e5a663]' : 'text-[#8c7c6e]'}`}>
                     {teaFinished && isMe ? 'চা শেষ!' : user.tea}
                   </span>
                 </button>
@@ -482,7 +539,7 @@ export default function ChaChokroPage() {
           </div>
 
           {(teaFinished || showTeaPicker) && (
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#d98b3c]/20 bg-[#110d0a] p-2">
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-[#110d0a] p-2">
               <span className="mr-1 text-[11px] text-[#c2b2a3]">
                 {teaFinished ? 'চা শেষ! রিফিল করুন:' : 'চা পরিবর্তন:'}
               </span>
@@ -490,7 +547,7 @@ export default function ChaChokroPage() {
                 <button
                   key={teaName}
                   onClick={() => handleRefillTea(teaName)}
-                  className="rounded-full border border-white/[0.08] bg-[#1e1712] px-2.5 py-1 text-[11px] font-medium text-[#f3ebe1] transition hover:bg-[#d98b3c] hover:text-[#110d0a]"
+                  className="rounded-full bg-[#1e1712] px-2.5 py-1 text-[11px] font-medium text-[#f3ebe1] transition hover:bg-[#d98b3c] hover:text-[#110d0a]"
                 >
                   {teaName}
                 </button>
@@ -500,7 +557,7 @@ export default function ChaChokroPage() {
         </section>
 
         {/* মূল চ্যাট এরিয়া */}
-        <main className="flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3.5 bg-[#140f0c]">
+        <main className="flex-1 space-y-2 overflow-y-auto px-3.5 py-3.5 bg-[#140f0c]">
           {!connected && (
             <div className="py-6 text-center text-xs text-[#9c8c7e]">
               টেবিলের সাথে সংযুক্ত হচ্ছে...
@@ -508,7 +565,7 @@ export default function ChaChokroPage() {
           )}
 
           {connected && members.length === 1 && (
-            <div className="mx-auto max-w-[260px] rounded-full border border-white/[0.06] bg-[#1c1611] px-3.5 py-1.5 text-center text-xs text-[#b09f90]">
+            <div className="mx-auto max-w-[260px] rounded-full bg-[#1c1611] px-3.5 py-1.5 text-center text-xs text-[#b09f90]">
               আরও কেউ এসে বসলেই আড্ডা শুরু হবে...
             </div>
           )}
@@ -527,8 +584,8 @@ export default function ChaChokroPage() {
               }
 
               return (
-                <div key={msg.id} className="flex justify-center py-0.5">
-                  <span className="rounded-full bg-[#1f1813] border border-white/[0.05] px-3 py-1 text-center text-[11px] text-[#b09f90]">
+                <div key={msg.id} className="flex justify-center py-1">
+                  <span className="rounded-full bg-[#1d1712] px-3 py-1 text-center text-[11px] text-[#9c8c7e]">
                     {displayText}
                   </span>
                 </div>
@@ -562,7 +619,7 @@ export default function ChaChokroPage() {
                 {isMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className={`mb-1 flex items-center gap-0.5 rounded-full border border-[#d98b3c]/25 bg-[#1f1813] px-2 py-1 shadow-xl ${
+                    className={`mb-1 flex items-center gap-0.5 rounded-full bg-[#211a14] px-2 py-1 shadow-xl ${
                       isMe ? 'self-end' : 'self-start'
                     }`}
                   >
@@ -589,7 +646,7 @@ export default function ChaChokroPage() {
                   </div>
                 )}
 
-                {/* মেসেজ বাবল (ডেস্কটপে ১ ক্লিকে রিপ্লাই, মোবাইলে সোয়াইপে রিপ্লাই ও ট্যাপে মেনু) */}
+                {/* ছিমছাম মেসেজ বাবল (বক্সের ভেতর বক্স ছাড়া, স্লিম রিপ্লাই কোট) */}
                 <div
                   onClick={(e) => {
                     e.stopPropagation();
@@ -606,31 +663,25 @@ export default function ChaChokroPage() {
                     transform: isBeingSwiped ? `translateX(${swipeOffset}px)` : 'translateX(0px)',
                     transition: isBeingSwiped ? 'none' : 'transform 0.18s ease-out'
                   }}
-                  className={`max-w-[82%] cursor-pointer px-3.5 py-2.5 text-[14.5px] leading-relaxed select-none ${
+                  className={`max-w-[82%] cursor-pointer px-3.5 py-2 text-[14.5px] leading-relaxed select-none ${
                     isMe
-                      ? 'rounded-2xl rounded-br-sm bg-[#2e2015] border border-[#d98b3c]/35 text-[#f3ebe1]'
-                      : 'rounded-2xl rounded-bl-sm bg-[#1f1914] border border-white/[0.06] text-[#f3ebe1]'
+                      ? 'rounded-2xl rounded-br-sm bg-[#2b1f16] text-[#f3ebe1]'
+                      : 'rounded-2xl rounded-bl-sm bg-[#1f1914] text-[#f3ebe1]'
                   }`}
                 >
                   {msg.replyTo && (
-                    <div
-                      className={`mb-2 rounded-lg border-l-2 px-2.5 py-1.5 text-[11px] ${
-                        isMe
-                          ? 'border-l-[#d98b3c] bg-[#1a120b] text-[#d8cabd]'
-                          : 'border-l-[#d98b3c]/70 bg-black/25 text-[#b09f90]'
-                      }`}
-                    >
-                      <span className="font-semibold text-[#e5a663]">
+                    <div className="mb-1.5 border-l-2 border-[#d98b3c]/75 pl-2.5 py-0.5 text-[11.5px] leading-snug">
+                      <span className="font-medium text-[#e5a663]/90">
                         {me && msg.replyTo.seat === me.seat
                           ? 'তুমি'
                           : `অতিথি ${msg.replyTo.seat}`}
                       </span>
-                      <p className="line-clamp-1 mt-0.5 text-[#c9baab]">{msg.replyTo.text}</p>
+                      <p className="line-clamp-1 text-[#a8988a]">{msg.replyTo.text}</p>
                     </div>
                   )}
 
                   {!isMe && (
-                    <div className="mb-0.5 text-[11px] font-semibold text-[#e5a663]">
+                    <div className="mb-0.5 text-[11px] font-medium text-[#e5a663]/90">
                       অতিথি {msg.seat}
                     </div>
                   )}
@@ -639,8 +690,8 @@ export default function ChaChokroPage() {
                     {msg.text}
                   </p>
 
-                  <div className="mt-1 flex items-center justify-end">
-                    <span className={`text-[10px] ${isMe ? 'text-[#c2a88f]' : 'text-[#8c7c6e]'}`}>
+                  <div className="mt-0.5 flex items-center justify-end">
+                    <span className="text-[10px] text-[#8c7c6e]">
                       {msg.time}
                     </span>
                   </div>
@@ -656,10 +707,10 @@ export default function ChaChokroPage() {
                           e.stopPropagation();
                           handleReaction(msg.id, emoji);
                         }}
-                        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition ${
+                        className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition ${
                           me && seatsList.includes(me.seat)
-                            ? 'border-[#d98b3c]/50 bg-[#2a1f16] text-[#e5a663]'
-                            : 'border-white/[0.08] bg-[#1c1611] text-[#d8cabd]'
+                            ? 'bg-[#2a1f16] text-[#e5a663] ring-1 ring-[#d98b3c]/40'
+                            : 'bg-[#1c1611] text-[#d8cabd]'
                         }`}
                       >
                         <span>{emoji}</span>
@@ -689,18 +740,20 @@ export default function ChaChokroPage() {
           <div ref={chatEndRef} />
         </main>
 
-        {/* রিপ্লাই প্রিভিউ বার */}
+        {/* স্লিম রিপ্লাই প্রিভিউ বার */}
         {replyTo && (
-          <div className="flex items-center justify-between border-t border-white/[0.07] bg-[#19130f] px-4 py-2 text-xs">
-            <div className="truncate text-[#b09f90]">
-              <span className="font-semibold text-[#e5a663]">
-                রিপ্লাই ({me && replyTo.seat === me.seat ? 'তুমি' : `অতিথি ${replyTo.seat}`}):
-              </span>{' '}
-              {replyTo.text}
+          <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#17120e] px-3.5 py-2 text-xs">
+            <div className="min-w-0 flex-1 border-l-2 border-[#d98b3c] pl-2.5">
+              <span className="block text-[11px] font-medium text-[#e5a663]">
+                {me && replyTo.seat === me.seat ? 'তুমি' : `অতিথি ${replyTo.seat}`}
+              </span>
+              <span className="block truncate text-[#a8988a]">
+                {replyTo.text}
+              </span>
             </div>
             <button
               onClick={() => setReplyTo(null)}
-              className="ml-2 text-[#8c7c6e] transition hover:text-[#f3ebe1]"
+              className="ml-3 rounded-full p-1 text-[#8c7c6e] transition hover:bg-white/[0.05] hover:text-[#f3ebe1]"
               aria-label="Cancel reply"
             >
               <CloseIcon />
@@ -709,8 +762,8 @@ export default function ChaChokroPage() {
         )}
 
         {/* মোবাইল-ফ্রেন্ডলি ইনপুট বার */}
-        <footer className="border-t border-white/[0.07] bg-[#17120e] px-3 py-2">
-          <form onSubmit={handleSend} className="flex items-end gap-2 rounded-3xl border border-white/[0.08] bg-[#211a14] py-1.5 pl-2 pr-1.5">
+        <footer className="border-t border-white/[0.06] bg-[#17120e] px-3 py-2">
+          <form onSubmit={handleSend} className="flex items-end gap-2 rounded-3xl bg-[#211a14] py-1.5 pl-2 pr-1.5">
             <button
               type="button"
               onClick={handleIcebreaker}
@@ -744,7 +797,7 @@ export default function ChaChokroPage() {
       {/* Next Table কনফার্মেশন পপ-আপ */}
       {showNextModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-xs rounded-3xl border border-[#d98b3c]/20 bg-[#19130f] p-6 text-center shadow-2xl">
+          <div className="w-full max-w-xs rounded-3xl bg-[#19130f] p-6 text-center shadow-2xl">
             <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#2a1f16] text-[#d98b3c]">
               <NextIcon className="h-5 w-5" />
             </div>
@@ -757,7 +810,7 @@ export default function ChaChokroPage() {
             <div className="flex gap-2">
               <button
                 onClick={() => setShowNextModal(false)}
-                className="flex-1 rounded-full border border-white/[0.08] bg-[#211a14] py-2.5 text-xs font-semibold text-[#f3ebe1] transition hover:bg-[#2a211a]"
+                className="flex-1 rounded-full bg-[#211a14] py-2.5 text-xs font-semibold text-[#f3ebe1] transition hover:bg-[#2a211a]"
               >
                 না, থাকব
               </button>
