@@ -513,6 +513,7 @@ export default function ChaChokroPage() {
   const clickTimerRef = useRef(null);
   const isMutedRef = useRef(false);
   const langRef = useRef('bn');
+  const isKeyboardOpenRef = useRef(false);
 
   // Swipe-to-Reply স্টেট
   const touchStartXRef = useRef(0);
@@ -573,7 +574,16 @@ export default function ChaChokroPage() {
   useEffect(() => {
     langRef.current = lang;
   }, [lang]);
-
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const handleViewportResize = () => {
+      const diff = window.innerHeight - window.visualViewport.height;
+      isKeyboardOpenRef.current = diff > 140;
+    };
+    window.visualViewport.addEventListener('resize', handleViewportResize);
+    handleViewportResize();
+    return () => window.visualViewport.removeEventListener('resize', handleViewportResize);
+  }, []);
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem(THEME_KEY);
@@ -1168,8 +1178,13 @@ export default function ChaChokroPage() {
     setShowActionDrawer(true);
   };
 
-  const handleTogglePlusDrawer = (e) => {
+ const handleTogglePlusDrawer = (e) => {
     if (e) e.stopPropagation();
+
+    if (!isKeyboardOpenRef.current && document.activeElement === textareaRef.current) {
+      textareaRef.current?.blur();
+    }
+
     if (showActionDrawer) {
       setShowActionDrawer(false);
       setDrawerView('menu');
@@ -2153,8 +2168,12 @@ export default function ChaChokroPage() {
           <div className="flex items-end gap-2">
             <button
               type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onMouseDown={(e) => e.preventDefault()}
+              onPointerDown={(e) => {
+                if (isKeyboardOpenRef.current) e.preventDefault();
+              }}
+              onMouseDown={(e) => {
+                if (isKeyboardOpenRef.current) e.preventDefault();
+              }}
               onClick={handleTogglePlusDrawer}
               className={`relative flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-current/12 transition active:scale-95 ${
                 showActionDrawer
