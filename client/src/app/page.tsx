@@ -209,52 +209,52 @@ const UI_TEXT = {
 
 const THEMES = {
   system: {
-    pageBg: 'bg-[#110d0a] text-[#f3ebe1]',
-    cardBg: 'bg-[#17120e] border-[#d98b3c]/15',
-    shellBg: 'bg-[#140f0c]',
-    headerBg: 'bg-[#17120e] border-white/[0.06]',
-    stripBg: 'bg-[#16110d] border-white/[0.06]',
-    bubbleMe: 'bg-[#2b1f16] text-[#f3ebe1]',
-    bubbleOther: 'bg-[#1f1914] text-[#f3ebe1]',
+    pageBg: 'bg-[#0e0a08] text-[#f3ebe1]',
+    cardBg: 'bg-[#1a1410] border-[#d98b3c]/20',
+    shellBg: 'bg-[#110d0a]',
+    headerBg: 'bg-[#1a1410] border-white/[0.08]',
+    stripBg: 'bg-[#1f1712] border-[#d98b3c]/18',
+    bubbleMe: 'bg-[#332419] text-[#f3ebe1] border border-[#d98b3c]/20',
+    bubbleOther: 'bg-[#221b15] text-[#f3ebe1] border border-white/[0.07]',
     replyPill: 'bg-black/25 text-[#c8b9ab]',
-    footerBg: 'bg-[#17120e] border-white/[0.06]',
-    inputBg: 'bg-[#211a14]',
-    menuBg: 'bg-[#1c1612]/95 border-[#d98b3c]/20 text-[#f3ebe1]',
-    muted: 'text-[#9c8c7e]',
-    sysChip: 'bg-[#1d1712] text-[#9c8c7e]',
-    modalBg: 'bg-[#19130f] text-[#f3ebe1]'
+    footerBg: 'bg-[#1a1410] border-white/[0.08]',
+    inputBg: 'bg-[#282019]',
+    menuBg: 'bg-[#1c1612]/95 border-[#d98b3c]/25 text-[#f3ebe1]',
+    muted: 'text-[#a39284]',
+    sysChip: 'bg-[#1d1712] text-[#a39284] border border-white/[0.05]',
+    modalBg: 'bg-[#19130f] text-[#f3ebe1] border border-white/[0.08]'
   },
   light: {
-    pageBg: 'bg-[#e8e2d9] text-[#1f1914]',
-    cardBg: 'bg-[#ffffff] border-[#1f1914]/10',
-    shellBg: 'bg-[#f7f4ef]',
+    pageBg: 'bg-[#e3dcd1] text-[#1f1914]',
+    cardBg: 'bg-[#ffffff] border-[#1f1914]/12',
+    shellBg: 'bg-[#f8f5f0]',
     headerBg: 'bg-[#ffffff] border-[#1f1914]/10',
-    stripBg: 'bg-[#f2ede6] border-[#1f1914]/10',
-    bubbleMe: 'bg-[#f0dbc0] text-[#231911] border border-[#d98b3c]/25',
-    bubbleOther: 'bg-[#ffffff] text-[#1f1914] border border-[#1f1914]/8 shadow-xs',
+    stripBg: 'bg-[#eae2d6] border-[#1f1914]/12',
+    bubbleMe: 'bg-[#f1d9bc] text-[#231911] border border-[#d98b3c]/35',
+    bubbleOther: 'bg-[#ffffff] text-[#1f1914] border border-[#1f1914]/10 shadow-xs',
     replyPill: 'bg-black/[0.06] text-[#5e5043]',
     footerBg: 'bg-[#ffffff] border-[#1f1914]/10',
-    inputBg: 'bg-[#f2ede6] text-[#1f1914]',
+    inputBg: 'bg-[#dcd3c5] text-[#1f1914]',
     menuBg: 'bg-[#ffffff]/95 border-[#1f1914]/12 text-[#1f1914]',
-    muted: 'text-[#6e6053]',
-    sysChip: 'bg-[#eae4db] text-[#5e5043]',
-    modalBg: 'bg-[#ffffff] text-[#1f1914] border border-[#1f1914]/10'
+    muted: 'text-[#6a5c4f]',
+    sysChip: 'bg-[#e8e0d4] text-[#55473b] border border-[#1f1914]/8',
+    modalBg: 'bg-[#ffffff] text-[#1f1914] border border-[#1f1914]/12'
   },
   dark: {
-    pageBg: 'bg-[#08080a] text-[#f4f1ed]',
-    cardBg: 'bg-[#0f0f13] border-[#d98b3c]/15',
-    shellBg: 'bg-[#0b0b0e]',
-    headerBg: 'bg-[#0f0f13] border-white/[0.07]',
-    stripBg: 'bg-[#0d0d11] border-white/[0.07]',
-    bubbleMe: 'bg-gradient-to-br from-[#2b1f15] to-[#211811] text-[#f5efe8] border border-[#d98b3c]/15',
-    bubbleOther: 'bg-[#15151a] text-[#ece8e3] border border-white/[0.05]',
+    pageBg: 'bg-[#060608] text-[#f4f1ed]',
+    cardBg: 'bg-[#121217] border-[#d98b3c]/18',
+    shellBg: 'bg-[#09090c]',
+    headerBg: 'bg-[#121217] border-white/[0.08]',
+    stripBg: 'bg-[#17171f] border-white/[0.09]',
+    bubbleMe: 'bg-gradient-to-br from-[#2f2217] to-[#241a12] text-[#f5efe8] border border-[#d98b3c]/22',
+    bubbleOther: 'bg-[#181820] text-[#ece8e3] border border-white/[0.07]',
     replyPill: 'bg-white/[0.06] text-[#b4b4bd]',
-    footerBg: 'bg-[#0f0f13] border-white/[0.07]',
-    inputBg: 'bg-[#18181f]',
-    menuBg: 'bg-[#121216]/95 border-[#d98b3c]/20 text-[#f4f1ed]',
-    muted: 'text-[#8e8e98]',
-    sysChip: 'bg-[#141419] text-[#9898a3] border border-white/[0.04]',
-    modalBg: 'bg-[#111116] text-[#f4f1ed] border border-white/[0.08]'
+    footerBg: 'bg-[#121217] border-white/[0.08]',
+    inputBg: 'bg-[#21212b]',
+    menuBg: 'bg-[#14141a]/95 border-[#d98b3c]/22 text-[#f4f1ed]',
+    muted: 'text-[#9494a0]',
+    sysChip: 'bg-[#15151c] text-[#9b9ba6] border border-white/[0.06]',
+    modalBg: 'bg-[#121218] text-[#f4f1ed] border border-white/[0.08]'
   }
 };
 
@@ -1781,8 +1781,8 @@ export default function ChaChokroPage() {
                   <div
                     className={`relative flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition ${
                       isMe
-                        ? 'bg-[#2a1f16] text-[#e5a663] ring-1 ring-[#d98b3c]/60'
-                        : `${t.inputBg} ${user.online === false ? 'opacity-45' : ''}`
+                        ? 'bg-[#2a1f16] text-[#e5a663] ring-1 ring-[#d98b3c]/70'
+                        : `${t.inputBg} border border-current/15 ${user.online === false ? 'opacity-45' : ''}`
                     }`}
                   >
                     {isMe ? copy.you : seatNum}
@@ -1790,10 +1790,10 @@ export default function ChaChokroPage() {
                       <span
                         className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ${
                           theme === 'light'
-                            ? 'ring-[#f2ede6]'
+                            ? 'ring-[#eae2d6]'
                             : theme === 'dark'
-                              ? 'ring-[#0d0d11]'
-                              : 'ring-[#16110d]'
+                              ? 'ring-[#17171f]'
+                              : 'ring-[#1f1712]'
                         } ${user.online === false ? 'bg-zinc-500' : 'bg-emerald-400'}`}
                       />
                     )}
