@@ -7,18 +7,111 @@ import { io } from 'socket.io-client';
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
 const TEA_OPTIONS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '☕'];
-const QUICK_GREETINGS = ['হাই সবাই! কী নিয়ে আড্ডা চলছে?', 'আসসালামু আলাইকুম! আমিও বসলাম'];
 const SESSION_KEY = 'chachokro_session';
 const MESSAGES_KEY = 'chachokro_messages';
 const TEA_STATE_KEY = 'chachokro_tea_state';
 const THEME_KEY = 'chachokro_theme';
 const MUTE_KEY = 'chachokro_muted';
+const LANG_KEY = 'chachokro_lang';
 const TEA_DURATION_MS = 180000; // ৩ মিনিট
 
-const THEME_LABELS = {
-  system: 'সিস্টেম',
-  light: 'হালকা',
-  dark: 'ডার্ক'
+const UI_TEXT = {
+  bn: {
+    noLogin: 'কোনো লগইন বা প্রোফাইল নেই।',
+    online: (n) => `${n} জন অনলাইনে`,
+    joinBtn: 'টেবিলে বসুন',
+    zeroHistory: 'জিরো হিস্ট্রি',
+    tempChat: 'সাময়িক চ্যাট',
+    nextBtn: 'অন্য টেবিল',
+    backHome: 'হোমে ফিরুন',
+    sound: 'সাউন্ড',
+    soundOn: 'চালু',
+    soundOff: 'বন্ধ',
+    endChat: 'আড্ডা শেষ',
+    theme: 'থিম',
+    language: 'ভাষা',
+    themeLabels: { system: 'সিস্টেম', light: 'হালকা', dark: 'ডার্ক' },
+    empty: 'খালি',
+    you: 'তুমি',
+    guest: (s) => `অতিথি ${s}`,
+    refillShort: 'রিফিল',
+    teaChange: 'চা পরিবর্তন:',
+    teaFinishedWarn: '☕ তোমার চা শেষ! রিফিল করো:',
+    connecting: 'টেবিলের সাথে সংযুক্ত হচ্ছে...',
+    waiting: 'আরও কেউ এসে বসলেই আড্ডা শুরু হবে...',
+    reply: 'রিপ্লাই',
+    typing: (list) => `${list} লিখছেন...`,
+    unstable: (list) => `${list}-এর নেটওয়ার্কে সমস্যা হচ্ছে...`,
+    greetings: ['হাই সবাই! কী নিয়ে আড্ডা চলছে?', 'আসসালামু আলাইকুম! আমিও বসলাম'],
+    placeholder: 'মেসেজ লিখুন...',
+    topicTitle: 'আড্ডার টপিক আনুন',
+    nextModalTitle: 'অন্য টেবিলে যাবেন?',
+    nextModalDesc: 'বর্তমান আড্ডা ছেড়ে আপনি নতুন অতিথিদের টেবিলে চলে যাবেন।',
+    stayBtn: 'না, থাকব',
+    confirmNextBtn: 'হ্যাঁ, অন্য টেবিল',
+    endModalTitle: 'আড্ডা শেষ করবেন?',
+    endModalDesc: 'এখন কোথায় যেতে চান?',
+    homeBtn: 'হোম',
+    newTableBtn: 'নতুন টেবিল',
+    newTableTeaTitle: 'নতুন টেবিলে কোন চা নেবে?',
+    newTableTeaDesc: 'একটা চা সিলেক্ট করলেই নতুন টেবিলে বসে যাবে।',
+    phoneWarn: 'প্রাইভেসির জন্য ফোন নম্বর শেয়ার করা যাবে না।',
+    linkWarn: 'প্রাইভেসির জন্য কোনো লিংক বা সোশ্যাল মিডিয়া শেয়ার করা যাবে না।',
+    sysJoin: (tea) => `তুমি টেবিলে বসেছো (${tea})`,
+    sysRefill: (tea) => `তুমি এক কাপ ${tea} রিফিল করেছো ☕`,
+    notifTea: '☕ তোমার চা শেষ! রিফিল করো।',
+    notifMsg: 'নতুন মেসেজ এসেছে।',
+    tabMsg: (n) => `${n} নতুন মেসেজ`,
+    tabTea: '☕ চা শেষ!'
+  },
+  en: {
+    noLogin: 'No login or profile needed.',
+    online: (n) => `${n} online`,
+    joinBtn: 'Join Table',
+    zeroHistory: 'Zero History',
+    tempChat: 'Temporary Chat',
+    nextBtn: 'Next',
+    backHome: 'Back to Home',
+    sound: 'Sound',
+    soundOn: 'On',
+    soundOff: 'Off',
+    endChat: 'End Chat',
+    theme: 'Theme',
+    language: 'Language',
+    themeLabels: { system: 'System', light: 'Light', dark: 'Dark' },
+    empty: 'Empty',
+    you: 'You',
+    guest: (s) => `Guest ${s}`,
+    refillShort: 'Refill',
+    teaChange: 'Change tea:',
+    teaFinishedWarn: '☕ Your tea is finished! Refill:',
+    connecting: 'Connecting to table...',
+    waiting: 'Chat will start once someone joins...',
+    reply: 'Reply',
+    typing: (list) => `${list} typing...`,
+    unstable: (list) => `${list} has unstable network...`,
+    greetings: ['Hi everyone! What is the topic?', 'Assalamu Alaikum! Just joined'],
+    placeholder: 'Type a message...',
+    topicTitle: 'Get an icebreaker topic',
+    nextModalTitle: 'Switch table?',
+    nextModalDesc: 'You will leave this chat and join a new group of guests.',
+    stayBtn: 'Stay',
+    confirmNextBtn: 'Yes, Next',
+    endModalTitle: 'End Chat?',
+    endModalDesc: 'Where would you like to go next?',
+    homeBtn: 'Home',
+    newTableBtn: 'New Table',
+    newTableTeaTitle: 'Which tea for the new table?',
+    newTableTeaDesc: 'Select a tea to join a fresh table.',
+    phoneWarn: 'Phone numbers cannot be shared for privacy.',
+    linkWarn: 'Links or social media cannot be shared for privacy.',
+    sysJoin: (tea) => `You joined the table (${tea})`,
+    sysRefill: (tea) => `You refilled a cup of ${tea} ☕`,
+    notifTea: '☕ Your tea is finished! Refill now.',
+    notifMsg: 'New message received.',
+    tabMsg: (n) => `${n} new message`,
+    tabTea: '☕ Tea finished!'
+  }
 };
 
 const THEMES = {
@@ -110,18 +203,18 @@ const normalizeBengaliDigits = (str = '') => {
   return str.replace(/[০-৯]/g, (d) => bnDigits.indexOf(d).toString());
 };
 
-const containsRestrictedContact = (rawText = '') => {
+const containsRestrictedContact = (rawText = '', lang = 'bn') => {
   const normalized = normalizeBengaliDigits(rawText.toLowerCase());
   const strippedAll = normalized.replace(/[\s\-._()[\]]+/g, '');
 
   const bdPhoneRegex = /(?:\+?88)?01[3-9]\d{8}/;
   if (bdPhoneRegex.test(strippedAll)) {
-    return 'প্রাইভেসির জন্য ফোন নম্বর শেয়ার করা যাবে না।';
+    return UI_TEXT[lang].phoneWarn;
   }
 
   const linkRegex = /(https?:\/\/|www\.|fb\s*\.\s*com|facebook\s*\.\s*com|instagram\s*\.\s*com|instagr\s*\.\s*am|wa\s*\.\s*me|t\s*\.\s*me|linkedin\s*\.\s*com|youtu\s*\.\s*be|youtube\s*\.\s*com|tiktok\s*\.\s*com|twitter\s*\.\s*com|x\s*\.\s*com|\.\s*(?:com|net|org|me|io|bd|xyz|info)\b)/i;
   if (linkRegex.test(normalized)) {
-    return 'প্রাইভেসির জন্য কোনো লিংক বা সোশ্যাল মিডিয়া শেয়ার করা যাবে না।';
+    return UI_TEXT[lang].linkWarn;
   }
 
   return null;
@@ -146,7 +239,21 @@ const showSingleNotification = (title, body, tag) => {
   } catch (e) {}
 };
 
-// মিনিমাল ক্লিন আইকনসমূহ
+// সূর্যের মিনিমাল SVG আইকন (তোমার পাঠানো আইকনের মতো)
+const SunIcon = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}>
+    <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
+    <line x1="12" y1="2.5" x2="12" y2="5.5" />
+    <line x1="12" y1="18.5" x2="12" y2="21.5" />
+    <line x1="2.5" y1="12" x2="5.5" y2="12" />
+    <line x1="18.5" y1="12" x2="21.5" y2="12" />
+    <line x1="5.3" y1="5.3" x2="7.4" y2="7.4" />
+    <line x1="16.6" y1="16.6" x2="18.7" y2="18.7" />
+    <line x1="18.7" y1="5.3" x2="16.6" y2="7.4" />
+    <line x1="7.4" y1="16.6" x2="5.3" y2="18.7" />
+  </svg>
+);
+
 const TeaCupEmblem = ({ className = 'h-11 w-11' }) => (
   <svg viewBox="0 0 48 48" fill="none" className={className}>
     <path
@@ -259,6 +366,13 @@ const PaletteIcon = ({ className = 'h-3.5 w-3.5' }) => (
   </svg>
 );
 
+const GlobeIcon = ({ className = 'h-3.5 w-3.5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+  </svg>
+);
+
 const SoundIcon = ({ muted = false, className = 'h-3.5 w-3.5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -284,6 +398,7 @@ export default function ChaChokroPage() {
   const teaTimerRef = useRef(null);
   const clickTimerRef = useRef(null);
   const isMutedRef = useRef(false);
+  const langRef = useRef('bn');
 
   // Swipe-to-Reply স্টেট
   const touchStartXRef = useRef(0);
@@ -311,7 +426,9 @@ export default function ChaChokroPage() {
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showHomeThemeMenu, setShowHomeThemeMenu] = useState(false);
   const [showThemeSubmenu, setShowThemeSubmenu] = useState(false);
+  const [showLangSubmenu, setShowLangSubmenu] = useState(false);
   const [theme, setTheme] = useState('system');
+  const [lang, setLang] = useState('bn');
   const [isMuted, setIsMuted] = useState(false);
   const [teaFinished, setTeaFinished] = useState(false);
   const [teaProgress, setTeaProgress] = useState(100);
@@ -320,21 +437,26 @@ export default function ChaChokroPage() {
   const [filterWarning, setFilterWarning] = useState('');
 
   const t = THEMES[theme] || THEMES.system;
+  const copy = UI_TEXT[lang] || UI_TEXT.bn;
 
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
 
   useEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
+
+  useEffect(() => {
     try {
       const savedTheme = localStorage.getItem(THEME_KEY);
-      if (savedTheme && THEMES[savedTheme]) {
-        setTheme(savedTheme);
-      }
+      if (savedTheme && THEMES[savedTheme]) setTheme(savedTheme);
+
       const savedMute = localStorage.getItem(MUTE_KEY);
-      if (savedMute === 'true') {
-        setIsMuted(true);
-      }
+      if (savedMute === 'true') setIsMuted(true);
+
+      const savedLang = localStorage.getItem(LANG_KEY);
+      if (savedLang === 'bn' || savedLang === 'en') setLang(savedLang);
     } catch (e) {}
   }, []);
 
@@ -342,6 +464,13 @@ export default function ChaChokroPage() {
     setTheme(newTheme);
     try {
       localStorage.setItem(THEME_KEY, newTheme);
+    } catch (e) {}
+  };
+
+  const changeLang = (newLang) => {
+    setLang(newLang);
+    try {
+      localStorage.setItem(LANG_KEY, newLang);
     } catch (e) {}
   };
 
@@ -393,12 +522,11 @@ export default function ChaChokroPage() {
       saveTeaState({ finished: true, startedAt: Date.now() - TEA_DURATION_MS });
       if (!isMutedRef.current) playSoftTone('tea');
       if (typeof document !== 'undefined' && document.hidden) {
-        showSingleNotification('চা চক্র', '☕ তোমার চা শেষ! রিফিল করো।', 'chachokro-tea');
+        showSingleNotification('চা চক্র', UI_TEXT[langRef.current].notifTea, 'chachokro-tea');
       }
     }, Math.max(0, remainingMs));
   };
 
-  // চায়ের অবশিষ্ট সময়ের ইন্ডিভিজুয়াল প্রগ্রেস বার (শুধু নিজের জন্য)
   useEffect(() => {
     if (!hasJoined || teaFinished) {
       if (teaFinished) setTeaProgress(0);
@@ -539,7 +667,7 @@ export default function ChaChokroPage() {
       }
       if (typeof document !== 'undefined' && document.hidden) {
         setUnreadCount((c) => c + 1);
-        showSingleNotification('চা চক্র', 'নতুন মেসেজ এসেছে।', 'chachokro-msg');
+        showSingleNotification('চা চক্র', UI_TEXT[langRef.current].notifMsg, 'chachokro-msg');
       }
     });
 
@@ -601,18 +729,19 @@ export default function ChaChokroPage() {
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const bnNum = (n) => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
+    const fmtNum = (n) =>
+      lang === 'bn' ? String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : String(n);
 
     if (unreadCount > 0 && teaFinished) {
-      document.title = `(${bnNum(unreadCount)}) ☕ চা শেষ! • চা চক্র`;
+      document.title = `(${fmtNum(unreadCount)}) ${copy.tabTea} • চা চক্র`;
     } else if (unreadCount > 0) {
-      document.title = `(${bnNum(unreadCount)}) নতুন মেসেজ • চা চক্র`;
+      document.title = `(${fmtNum(unreadCount)}) ${copy.tabMsg('')} • চা চক্র`;
     } else if (teaFinished) {
-      document.title = `☕ চা শেষ! • চা চক্র`;
+      document.title = `${copy.tabTea} • চা চক্র`;
     } else {
       document.title = 'চা চক্র | Cha Chokro';
     }
-  }, [unreadCount, teaFinished]);
+  }, [unreadCount, teaFinished, lang, copy]);
 
   // মোবাইল-ফার্স্ট স্মুথ Swipe-to-Reply + Long Press Reaction
   const handleTouchStart = (e, msgId) => {
@@ -702,6 +831,7 @@ export default function ChaChokroPage() {
   const handleBackToHomeDirect = () => {
     setShowHeaderMenu(false);
     setShowThemeSubmenu(false);
+    setShowLangSubmenu(false);
     if (socketRef.current) {
       socketRef.current.emit('leave_table');
     }
@@ -732,7 +862,7 @@ export default function ChaChokroPage() {
   const sendMessageText = (textToSend) => {
     if (!textToSend.trim() || !socketRef.current) return;
 
-    const restrictedMsg = containsRestrictedContact(textToSend);
+    const restrictedMsg = containsRestrictedContact(textToSend, lang);
     if (restrictedMsg) {
       showWarning(restrictedMsg);
       return;
@@ -845,7 +975,7 @@ export default function ChaChokroPage() {
     members.find((m) => m.seat === seatNum) || null
   );
 
-  // ১. স্টার্ট স্ক্রিন (কার্ডের বাইরে ওপরের ডান কর্নারে থিম বাটনসহ, সবকিছু বাংলায়)
+  // ১. স্টার্ট স্ক্রিন (কার্ডের বাইরে সূর্য থিম আইকন ও বাং/EN সুইচসহ)
   if (!hasJoined) {
     return (
       <main
@@ -853,15 +983,37 @@ export default function ChaChokroPage() {
         onClick={() => showHomeThemeMenu && setShowHomeThemeMenu(false)}
       >
         <div className="w-full max-w-[400px] flex flex-col gap-3">
-          {/* কার্ডের বাইরে ডান কর্নারে অ্যালাইন করা থিম বাটন */}
-          <div className="relative flex justify-end" onClick={(e) => e.stopPropagation()}>
+          {/* কার্ডের বাইরে ডান কর্নারে অ্যালাইন করা ল্যাঙ্গুয়েজ ও সূর্য থিম বাটন */}
+          <div className="relative flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+            <div className={`inline-flex items-center rounded-full border p-0.5 text-[11px] font-medium ${t.cardBg}`}>
+              <button
+                onClick={() => changeLang('bn')}
+                className={`rounded-full px-2.5 py-1 transition cursor-pointer ${
+                  lang === 'bn'
+                    ? 'bg-[#d98b3c] text-[#110d0a] font-semibold'
+                    : `${t.muted} hover:opacity-100`
+                }`}
+              >
+                বাং
+              </button>
+              <button
+                onClick={() => changeLang('en')}
+                className={`rounded-full px-2.5 py-1 transition cursor-pointer ${
+                  lang === 'en'
+                    ? 'bg-[#d98b3c] text-[#110d0a] font-semibold'
+                    : `${t.muted} hover:opacity-100`
+                }`}
+              >
+                EN
+              </button>
+            </div>
+
             <button
               onClick={() => setShowHomeThemeMenu((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium transition hover:border-[#d98b3c]/50 active:scale-95 ${t.cardBg}`}
-              aria-label="থিম পরিবর্তন"
+              className={`flex h-8 w-8 items-center justify-center rounded-full border transition hover:border-[#d98b3c]/60 active:scale-95 cursor-pointer ${t.cardBg}`}
+              aria-label="Theme"
             >
-              <PaletteIcon className="h-3.5 w-3.5 text-[#d98b3c]" />
-              <span>{THEME_LABELS[theme]}</span>
+              <SunIcon className="h-4 w-4 text-[#d98b3c]" />
             </button>
 
             {showHomeThemeMenu && (
@@ -870,7 +1022,7 @@ export default function ChaChokroPage() {
                   backdropFilter: 'blur(24px)',
                   WebkitBackdropFilter: 'blur(24px)'
                 }}
-                className={`absolute right-0 top-9 z-40 w-32 rounded-2xl border p-1 shadow-lg ${t.menuBg}`}
+                className={`absolute right-0 top-10 z-40 w-32 rounded-2xl border p-1 shadow-lg ${t.menuBg}`}
               >
                 {['system', 'light', 'dark'].map((mode) => (
                   <button
@@ -885,7 +1037,7 @@ export default function ChaChokroPage() {
                         : 'hover:bg-[#d98b3c]/15'
                     }`}
                   >
-                    <span>{THEME_LABELS[mode]}</span>
+                    <span>{copy.themeLabels[mode]}</span>
                     {theme === mode && <span>✓</span>}
                   </button>
                 ))}
@@ -914,19 +1066,19 @@ export default function ChaChokroPage() {
             </h1>
 
             <p className={`text-sm mb-5 ${t.muted}`}>
-              কোনো লগইন বা প্রোফাইল নেই।
+              {copy.noLogin}
             </p>
 
             <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[#d98b3c]/15 text-xs mb-5 ${t.inputBg}`}>
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{onlineCount} জন অনলাইনে</span>
+              <span>{copy.online(onlineCount)}</span>
             </div>
 
             <button
               onClick={handleJoinTable}
               className="w-full py-3.5 rounded-full bg-[#d98b3c] hover:bg-[#e59a4d] text-[#110d0a] font-bold text-base shadow-[0_6px_24px_rgba(217,139,60,0.25)] active:scale-[0.98] transition-all cursor-pointer mb-5"
             >
-              টেবিলে বসুন
+              {copy.joinBtn}
             </button>
 
             <div className="w-full grid grid-cols-4 gap-1.5 mb-6">
@@ -951,10 +1103,10 @@ export default function ChaChokroPage() {
             <div className={`w-full pt-4 border-t border-current/10 flex items-center justify-center gap-3 text-[11px] ${t.muted}`}>
               <span className="inline-flex items-center gap-1">
                 <LockIcon className="h-3 w-3 text-[#d98b3c]" />
-                জিরো হিস্ট্রি
+                {copy.zeroHistory}
               </span>
               <span className="h-1 w-1 rounded-full bg-current opacity-30" />
-              <span>✓ সাময়িক চ্যাট</span>
+              <span>✓ {copy.tempChat}</span>
             </div>
           </div>
         </div>
@@ -962,7 +1114,7 @@ export default function ChaChokroPage() {
     );
   }
 
-  // ২. মোবাইল-ফার্স্ট ক্লিন চ্যাট রুম ইন্টারফেস (সব বাটন ও মেনু বাংলায়)
+  // ২. মোবাইল-ফার্স্ট ক্লিন চ্যাট রুম ইন্টারফেস
   return (
     <div
       className={`flex h-[100dvh] w-full justify-center md:py-4 ${t.pageBg}`}
@@ -971,10 +1123,10 @@ export default function ChaChokroPage() {
         if (showHeaderMenu) {
           setShowHeaderMenu(false);
           setShowThemeSubmenu(false);
+          setShowLangSubmenu(false);
         }
       }}
     >
-      {/* চিকন কাস্টম স্ক্রলবার স্টাইল */}
       <style jsx global>{`
         .cha-scroll::-webkit-scrollbar {
           width: 4px;
@@ -1007,7 +1159,7 @@ export default function ChaChokroPage() {
               </h1>
               <span className={`flex items-center gap-1.5 text-[10px] ${t.muted}`}>
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                {onlineCount} জন অনলাইনে
+                {copy.online(onlineCount)}
               </span>
             </div>
           </div>
@@ -1018,16 +1170,17 @@ export default function ChaChokroPage() {
               className="flex items-center gap-1 rounded-full bg-[#d98b3c] px-3 py-1.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
             >
               <NextIcon />
-              <span>অন্য টেবিল</span>
+              <span>{copy.nextBtn}</span>
             </button>
 
             <button
               onClick={() => {
                 setShowHeaderMenu((prev) => !prev);
                 setShowThemeSubmenu(false);
+                setShowLangSubmenu(false);
               }}
               className={`flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-black/10 active:scale-95 ${t.muted}`}
-              aria-label="আরও অপশন"
+              aria-label="More options"
             >
               <DotsIcon />
             </button>
@@ -1045,7 +1198,7 @@ export default function ChaChokroPage() {
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
                 >
                   <HomeIcon />
-                  <span>হোমে ফিরুন</span>
+                  <span>{copy.backHome}</span>
                 </button>
 
                 <button
@@ -1054,34 +1207,77 @@ export default function ChaChokroPage() {
                 >
                   <span className="flex items-center gap-2.5">
                     <SoundIcon muted={isMuted} />
-                    <span>সাউন্ড</span>
+                    <span>{copy.sound}</span>
                   </span>
-                  <span className="text-[10px] opacity-60">{isMuted ? 'বন্ধ' : 'চালু'}</span>
+                  <span className="text-[10px] opacity-60">{isMuted ? copy.soundOff : copy.soundOn}</span>
                 </button>
 
                 <button
                   onClick={() => {
                     setShowHeaderMenu(false);
                     setShowThemeSubmenu(false);
+                    setShowLangSubmenu(false);
                     setShowEndChatModal(true);
                   }}
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#e07a5f] transition hover:bg-[#e07a5f]/15"
                 >
                   <LeaveIcon />
-                  <span>আড্ডা শেষ</span>
+                  <span>{copy.endChat}</span>
                 </button>
 
                 <div className="my-1 h-[1px] bg-current opacity-10" />
 
                 <button
-                  onClick={() => setShowThemeSubmenu((prev) => !prev)}
+                  onClick={() => {
+                    setShowLangSubmenu((prev) => !prev);
+                    setShowThemeSubmenu(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <GlobeIcon />
+                    <span>{copy.language}</span>
+                  </span>
+                  <span className="text-[10px] opacity-60">{lang === 'bn' ? 'বাংলা' : 'EN'}</span>
+                </button>
+
+                {showLangSubmenu && (
+                  <div className="mt-1 space-y-0.5 rounded-xl bg-black/10 p-1">
+                    {[
+                      { id: 'bn', label: 'বাংলা' },
+                      { id: 'en', label: 'English' }
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        onClick={() => {
+                          changeLang(item.id);
+                          setShowLangSubmenu(false);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] transition ${
+                          lang === item.id
+                            ? 'bg-[#d98b3c] font-semibold text-[#110d0a]'
+                            : 'hover:bg-[#d98b3c]/15'
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {lang === item.id && <span>✓</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  onClick={() => {
+                    setShowThemeSubmenu((prev) => !prev);
+                    setShowLangSubmenu(false);
+                  }}
                   className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
                 >
                   <span className="flex items-center gap-2.5">
                     <PaletteIcon />
-                    <span>থিম</span>
+                    <span>{copy.theme}</span>
                   </span>
-                  <span className="text-[10px] opacity-60">{THEME_LABELS[theme]}</span>
+                  <span className="text-[10px] opacity-60">{copy.themeLabels[theme]}</span>
                 </button>
 
                 {showThemeSubmenu && (
@@ -1096,7 +1292,7 @@ export default function ChaChokroPage() {
                             : 'hover:bg-[#d98b3c]/15'
                         }`}
                       >
-                        <span>{THEME_LABELS[mode]}</span>
+                        <span>{copy.themeLabels[mode]}</span>
                         {theme === mode && <span>✓</span>}
                       </button>
                     ))}
@@ -1113,6 +1309,7 @@ export default function ChaChokroPage() {
             onClick={() => {
               setShowHeaderMenu(false);
               setShowThemeSubmenu(false);
+              setShowLangSubmenu(false);
             }}
             style={{
               backdropFilter: 'blur(3px)',
@@ -1135,7 +1332,7 @@ export default function ChaChokroPage() {
                     <div className={`flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-current/20 ${t.muted}`}>
                       <PlusIcon />
                     </div>
-                    <span className={`pt-0.5 text-[10px] leading-[1.45] opacity-60 ${t.muted}`}>খালি</span>
+                    <span className={`pt-0.5 text-[10px] leading-[1.45] opacity-60 ${t.muted}`}>{copy.empty}</span>
                   </div>
                 );
               }
@@ -1153,16 +1350,15 @@ export default function ChaChokroPage() {
                         : `${t.inputBg}`
                     }`}
                   >
-                    {isMe ? 'তুমি' : seatNum}
+                    {isMe ? copy.you : seatNum}
                   </div>
                   <span
                     className={`pt-0.5 text-[10px] leading-[1.45] ${
                       teaFinished && isMe ? 'font-semibold text-[#d98b3c]' : t.muted
                     }`}
                   >
-                    {teaFinished && isMe ? 'রিফিল' : user.tea}
+                    {teaFinished && isMe ? copy.refillShort : user.tea}
                   </span>
-                  {/* ইন্ডিভিজুয়াল চায়ের প্রগ্রেস বার (শুধু নিজের সিটে) */}
                   {isMe && !teaFinished && (
                     <div className="h-[2px] w-8 overflow-hidden rounded-full bg-current/15">
                       <div
@@ -1178,7 +1374,7 @@ export default function ChaChokroPage() {
 
           {showTeaPicker && !teaFinished && (
             <div className={`mt-2.5 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl p-2 ${t.inputBg}`}>
-              <span className={`mr-1 text-[11px] ${t.muted}`}>চা পরিবর্তন:</span>
+              <span className={`mr-1 text-[11px] ${t.muted}`}>{copy.teaChange}</span>
               {TEA_OPTIONS.map((teaName) => (
                 <button
                   key={teaName}
@@ -1196,7 +1392,7 @@ export default function ChaChokroPage() {
         {teaFinished && (
           <div className="relative z-10 mx-3 mt-2.5 rounded-2xl border border-red-500/45 bg-red-500/10 px-3 py-2.5 text-center">
             <p className="mb-2 text-xs font-medium text-red-400">
-              ☕ তোমার চা শেষ! রিফিল করো:
+              {copy.teaFinishedWarn}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {TEA_OPTIONS.map((teaName) => (
@@ -1216,13 +1412,13 @@ export default function ChaChokroPage() {
         <main className={`cha-scroll flex-1 space-y-2 overflow-y-auto px-3.5 py-3.5 ${t.shellBg}`}>
           {!connected && (
             <div className={`py-6 text-center text-xs ${t.muted}`}>
-              টেবিলের সাথে সংযুক্ত হচ্ছে...
+              {copy.connecting}
             </div>
           )}
 
           {connected && members.length === 1 && (
             <div className={`mx-auto max-w-[260px] rounded-full px-3.5 py-1.5 text-center text-xs ${t.sysChip}`}>
-              আরও কেউ এসে বসলেই আড্ডা শুরু হবে...
+              {copy.waiting}
             </div>
           )}
 
@@ -1235,9 +1431,9 @@ export default function ChaChokroPage() {
               let displayText = msg.text;
               if (me && msg.seat === me.seat) {
                 if (msg.action === 'join') {
-                  displayText = `তুমি টেবিলে বসেছো (${msg.tea || me.tea})`;
+                  displayText = copy.sysJoin(msg.tea || me.tea);
                 } else if (msg.action === 'refill') {
-                  displayText = `তুমি এক কাপ ${msg.tea || me.tea} রিফিল করেছো ☕`;
+                  displayText = copy.sysRefill(msg.tea || me.tea);
                 }
               }
 
@@ -1300,7 +1496,7 @@ export default function ChaChokroPage() {
                       className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[#d98b3c] transition hover:bg-[#d98b3c]/15"
                     >
                       <ReplyIcon />
-                      <span>রিপ্লাই</span>
+                      <span>{copy.reply}</span>
                     </button>
                   </div>
                 )}
@@ -1319,7 +1515,7 @@ export default function ChaChokroPage() {
                 >
                   {!isMe && (
                     <div className="mb-1 text-[11px] font-medium text-[#d98b3c]">
-                      অতিথি {msg.seat}
+                      {copy.guest(msg.seat)}
                     </div>
                   )}
 
@@ -1328,8 +1524,8 @@ export default function ChaChokroPage() {
                       <span className="shrink-0 opacity-75">↳</span>
                       <span className="truncate">
                         {me && msg.replyTo.seat === me.seat
-                          ? 'তুমি'
-                          : `অতিথি ${msg.replyTo.seat}`}
+                          ? copy.you
+                          : copy.guest(msg.replyTo.seat)}
                         {' · '}
                         {msg.replyTo.text}
                       </span>
@@ -1380,7 +1576,7 @@ export default function ChaChokroPage() {
                 <span className="h-1 w-1 animate-bounce rounded-full bg-[#d98b3c] [animation-delay:0.3s]" />
               </span>
               <span>
-                {typingSeats.map((s) => `অতিথি ${s}`).join(', ')} লিখছেন...
+                {copy.typing(typingSeats.map((s) => copy.guest(s)).join(', '))}
               </span>
             </div>
           )}
@@ -1389,7 +1585,7 @@ export default function ChaChokroPage() {
             <div className="flex items-center gap-1.5 px-1 text-xs text-[#d98b3c]">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#d98b3c]" />
               <span>
-                {unstableSeats.map((s) => `অতিথি ${s}`).join(', ')}-এর নেটওয়ার্কে সমস্যা হচ্ছে...
+                {copy.unstable(unstableSeats.map((s) => copy.guest(s)).join(', '))}
               </span>
             </div>
           )}
@@ -1400,7 +1596,7 @@ export default function ChaChokroPage() {
         {/* প্রথম মেসেজের আগ পর্যন্ত ২টি কুইক গ্রিটিং বাটন */}
         {connected && members.length > 1 && !hasSentFirstMsg && !replyTo && (
           <div className={`flex flex-wrap gap-1.5 px-3.5 pb-2 ${t.shellBg}`}>
-            {QUICK_GREETINGS.map((greet) => (
+            {copy.greetings.map((greet) => (
               <button
                 key={greet}
                 type="button"
@@ -1425,7 +1621,7 @@ export default function ChaChokroPage() {
           <div className={`flex items-center justify-between border-t px-3.5 py-2 text-xs ${t.footerBg}`}>
             <div className="min-w-0 flex-1 border-l-2 border-[#d98b3c] pl-2.5">
               <span className="block text-[11px] font-medium text-[#d98b3c]">
-                {me && replyTo.seat === me.seat ? 'তুমি' : `অতিথি ${replyTo.seat}`}
+                {me && replyTo.seat === me.seat ? copy.you : copy.guest(replyTo.seat)}
               </span>
               <span className={`block truncate ${t.muted}`}>
                 {replyTo.text}
@@ -1434,7 +1630,7 @@ export default function ChaChokroPage() {
             <button
               onClick={() => setReplyTo(null)}
               className={`ml-3 rounded-full p-1 transition hover:bg-black/10 ${t.muted}`}
-              aria-label="রিপ্লাই বাতিল"
+              aria-label="Cancel reply"
             >
               <CloseIcon />
             </button>
@@ -1448,8 +1644,8 @@ export default function ChaChokroPage() {
               type="button"
               onClick={handleIcebreaker}
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:text-[#d98b3c] active:scale-95 ${t.muted}`}
-              title="আড্ডার টপিক আনুন"
-              aria-label="আড্ডার টপিক"
+              title={copy.topicTitle}
+              aria-label={copy.topicTitle}
             >
               <BulbIcon />
             </button>
@@ -1459,14 +1655,14 @@ export default function ChaChokroPage() {
               value={inputText}
               onChange={handleTextareaChange}
               onKeyDown={handleKeyDown}
-              placeholder="মেসেজ লিখুন..."
+              placeholder={copy.placeholder}
               className="max-h-24 flex-1 resize-none bg-transparent py-1.5 text-sm leading-snug placeholder:opacity-60 focus:outline-none"
             />
             <button
               type="submit"
               disabled={!inputText.trim()}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d98b3c] text-[#110d0a] transition hover:bg-[#e59a4d] disabled:opacity-30 active:scale-95"
-              aria-label="পাঠান"
+              aria-label="Send"
             >
               <SendIcon />
             </button>
@@ -1474,7 +1670,7 @@ export default function ChaChokroPage() {
         </footer>
       </div>
 
-      {/* অন্য টেবিল কনফার্মেশন পপ-আপ */}
+      {/* Next Table কনফার্মেশন পপ-আপ */}
       {showNextModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
@@ -1488,30 +1684,30 @@ export default function ChaChokroPage() {
               <NextIcon className="h-5 w-5" />
             </div>
             <h3 className="mb-1 text-base font-bold">
-              অন্য টেবিলে যাবেন?
+              {copy.nextModalTitle}
             </h3>
             <p className={`mb-5 text-xs ${t.muted}`}>
-              বর্তমান আড্ডা ছেড়ে আপনি নতুন অতিথিদের টেবিলে চলে যাবেন।
+              {copy.nextModalDesc}
             </p>
             <div className="flex gap-2">
               <button
                 onClick={() => setShowNextModal(false)}
                 className={`flex-1 rounded-full py-2.5 text-xs font-semibold transition ${t.inputBg}`}
               >
-                না, থাকব
+                {copy.stayBtn}
               </button>
               <button
                 onClick={() => confirmNextTable()}
                 className="flex-1 rounded-full bg-[#d98b3c] py-2.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d]"
               >
-                হ্যাঁ, অন্য টেবিল
+                {copy.confirmNextBtn}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* আড্ডা শেষ কনফার্মেশন পপ-আপ */}
+      {/* End Chat কনফার্মেশন পপ-আপ */}
       {showEndChatModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
@@ -1524,9 +1720,9 @@ export default function ChaChokroPage() {
             <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#2a1814] text-[#f0a58e]">
               <LeaveIcon className="h-5 w-5" />
             </div>
-            <h3 className="mb-1 text-base font-bold">আড্ডা শেষ করবেন?</h3>
+            <h3 className="mb-1 text-base font-bold">{copy.endModalTitle}</h3>
             <p className={`mb-5 text-xs ${t.muted}`}>
-              এখন কোথায় যেতে চান?
+              {copy.endModalDesc}
             </p>
             <div className="flex gap-2">
               <button
@@ -1536,7 +1732,7 @@ export default function ChaChokroPage() {
                 }}
                 className={`flex-1 rounded-full py-2.5 text-xs font-semibold transition ${t.inputBg}`}
               >
-                হোম
+                {copy.homeBtn}
               </button>
               <button
                 onClick={() => {
@@ -1545,14 +1741,14 @@ export default function ChaChokroPage() {
                 }}
                 className="flex-1 rounded-full bg-[#d98b3c] py-2.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d]"
               >
-                নতুন টেবিল
+                {copy.newTableBtn}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* নতুন টেবিলে যাওয়ার আগে চা সিলেকশন পপ-আপ */}
+      {/* New Table চা সিলেকশন পপ-আপ */}
       {showNewTableTeaModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
@@ -1565,9 +1761,9 @@ export default function ChaChokroPage() {
             <div className="mx-auto mb-2 flex justify-center">
               <TeaCupEmblem className="h-10 w-10" />
             </div>
-            <h3 className="mb-1 text-base font-bold">নতুন টেবিলে কোন চা নেবে?</h3>
+            <h3 className="mb-1 text-base font-bold">{copy.newTableTeaTitle}</h3>
             <p className={`mb-4 text-xs ${t.muted}`}>
-              একটা চা সিলেক্ট করলেই নতুন টেবিলে বসে যাবে।
+              {copy.newTableTeaDesc}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {TEA_OPTIONS.map((teaName) => (
