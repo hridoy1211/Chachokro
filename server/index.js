@@ -16,7 +16,7 @@ const io = new Server(server, {
 
 const tables = new Map();
 const tableTopicDecks = new Map();
-const pendingDisconnects = new Map(); // নেটওয়ার্ক আনস্টেবল/রিফ্রেশের জন্য ১২ সেকেন্ডের গ্রেস পিরিয়ড
+const pendingDisconnects = new Map(); // রিফ্রেশ/নেটওয়ার্ক আনস্টেবল গ্রেস পিরিয়ড (১২ সেকেন্ড)
 let tableCounter = 1;
 let totalVisitsToday = 0;
 const MAX_SEATS = 4;
@@ -193,6 +193,13 @@ io.on('connection', (socket) => {
       pendingDisconnects.delete(pendingKey);
     }
 
+    // টেবিলটি খালি হওয়ার কারণে ডিলিটের অপেক্ষায় থাকলেও সেটি বাতিল করো
+    const tableDeleteKey = `del_${tableId}`;
+    if (pendingDisconnects.has(tableDeleteKey)) {
+      clearTimeout(pendingDisconnects.get(tableDeleteKey));
+      pendingDisconnects.delete(tableDeleteKey);
+    }
+
     if (tableId && tables.has(tableId)) {
       const members = tables.get(tableId);
       if (members.length < MAX_SEATS) {
@@ -298,13 +305,31 @@ io.on('connection', (socket) => {
     socket.leave(leavingTableId);
     currentTableId = null;
 
+    tables.set(leavingTableId, updatedMembers);
+
+    // একা থাকা অবস্থায় রিফ্রেশ দিলে সাথে সাথে টেবিল ডিলিট না করে ১২ সেকেন্ড অপেক্ষা করবে
     if (updatedMembers.length === 0) {
-      tables.delete(leavingTableId);
-      tableTopicDecks.delete(leavingTableId);
+      if (immediate) {
+        tables.delete(leavingTableId);
+        tableTopicDecks.delete(leavingTableId);
+      } else {
+        const tableDeleteKey = `del_${leavingTableId}`;
+        if (pendingDisconnects.has(tableDeleteKey)) {
+          clearTimeout(pendingDisconnects.get(tableDeleteKey));
+        }
+        const delTimer = setTimeout(() => {
+          pendingDisconnects.delete(tableDeleteKey);
+          const latest = tables.get(leavingTableId) || [];
+          if (latest.length === 0) {
+            tables.delete(leavingTableId);
+            tableTopicDecks.delete(leavingTableId);
+          }
+        }, 12000);
+        pendingDisconnects.set(tableDeleteKey, delTimer);
+      }
       return;
     }
 
-    tables.set(leavingTableId, updatedMembers);
     if (!leavingUser) return;
 
     const finalizeLeave = () => {

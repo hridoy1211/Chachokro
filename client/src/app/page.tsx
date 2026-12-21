@@ -19,44 +19,45 @@ const THEMES = {
     pageBg: 'bg-[#110d0a] text-[#f3ebe1]',
     cardBg: 'bg-[#17120e] border-[#d98b3c]/15',
     shellBg: 'bg-[#140f0c]',
-    headerBg: 'bg-[#17120e]/95 border-white/[0.06]',
+    headerBg: 'bg-[#17120e] border-white/[0.06]',
     stripBg: 'bg-[#16110d] border-white/[0.06]',
     bubbleMe: 'bg-[#2b1f16] text-[#f3ebe1]',
     bubbleOther: 'bg-[#1f1914] text-[#f3ebe1]',
     footerBg: 'bg-[#17120e] border-white/[0.06]',
     inputBg: 'bg-[#211a14]',
-    menuBg: 'bg-[#1d1712]/90 border-[#d98b3c]/20 text-[#f3ebe1] backdrop-blur-xl',
+    menuBg: 'bg-[#1c1612]/90 border-[#d98b3c]/20 text-[#f3ebe1]',
     muted: 'text-[#9c8c7e]',
     sysChip: 'bg-[#1d1712] text-[#9c8c7e]',
     modalBg: 'bg-[#19130f] text-[#f3ebe1]'
   },
   light: {
-    pageBg: 'bg-[#efe6da] text-[#2a1f16]',
-    cardBg: 'bg-[#f6efe6] border-[#2a1f16]/10',
-    shellBg: 'bg-[#f6efe6]',
-    headerBg: 'bg-[#f6efe6]/95 border-[#2a1f16]/10',
-    stripBg: 'bg-[#efe6da]/60 border-[#2a1f16]/10',
-    bubbleMe: 'bg-[#e5c9a8] text-[#2a1f16]',
-    bubbleOther: 'bg-white text-[#2a1f16] shadow-xs',
-    footerBg: 'bg-[#f6efe6] border-[#2a1f16]/10',
-    inputBg: 'bg-[#eae0d3]',
-    menuBg: 'bg-white/92 border-[#2a1f16]/15 text-[#2a1f16] backdrop-blur-xl',
-    muted: 'text-[#7a6858]',
-    sysChip: 'bg-[#e8ded1] text-[#6d5c4d]',
-    modalBg: 'bg-[#f6efe6] text-[#2a1f16]'
+    // পরিষ্কার কনট্রাস্টসহ প্রিমিয়াম ওয়ার্ম লাইট থিম
+    pageBg: 'bg-[#e8e2d9] text-[#1f1914]',
+    cardBg: 'bg-[#ffffff] border-[#1f1914]/10',
+    shellBg: 'bg-[#f7f4ef]',
+    headerBg: 'bg-[#ffffff] border-[#1f1914]/10',
+    stripBg: 'bg-[#f2ede6] border-[#1f1914]/10',
+    bubbleMe: 'bg-[#f0dbc0] text-[#231911] border border-[#d98b3c]/25',
+    bubbleOther: 'bg-[#ffffff] text-[#1f1914] border border-[#1f1914]/8 shadow-xs',
+    footerBg: 'bg-[#ffffff] border-[#1f1914]/10',
+    inputBg: 'bg-[#f2ede6] text-[#1f1914]',
+    menuBg: 'bg-[#ffffff]/92 border-[#1f1914]/12 text-[#1f1914]',
+    muted: 'text-[#6e6053]',
+    sysChip: 'bg-[#eae4db] text-[#5e5043]',
+    modalBg: 'bg-[#ffffff] text-[#1f1914] border border-[#1f1914]/10'
   },
   dark: {
     // প্রিমিয়াম অবসিডিয়ান-চারকোল ডার্ক থিম
     pageBg: 'bg-[#08080a] text-[#f4f1ed]',
     cardBg: 'bg-[#0f0f13] border-[#d98b3c]/15',
     shellBg: 'bg-[#0b0b0e]',
-    headerBg: 'bg-[#0f0f13]/95 border-white/[0.07]',
+    headerBg: 'bg-[#0f0f13] border-white/[0.07]',
     stripBg: 'bg-[#0d0d11] border-white/[0.07]',
     bubbleMe: 'bg-gradient-to-br from-[#2b1f15] to-[#211811] text-[#f5efe8] border border-[#d98b3c]/15',
     bubbleOther: 'bg-[#15151a] text-[#ece8e3] border border-white/[0.05]',
     footerBg: 'bg-[#0f0f13] border-white/[0.07]',
     inputBg: 'bg-[#18181f]',
-    menuBg: 'bg-[#131318]/92 border-[#d98b3c]/25 text-[#f4f1ed] backdrop-blur-xl',
+    menuBg: 'bg-[#121216]/90 border-[#d98b3c]/20 text-[#f4f1ed]',
     muted: 'text-[#8e8e98]',
     sysChip: 'bg-[#141419] text-[#9898a3] border border-white/[0.04]',
     modalBg: 'bg-[#111116] text-[#f4f1ed] border border-white/[0.08]'
@@ -398,7 +399,6 @@ export default function ChaChokroPage() {
         tea: me?.tea || 'দুধ চা'
       });
 
-      // শুধু নতুন করে টেবিলে বসলেই চায়ের টাইমার নতুন করে শুরু হবে
       const existingTea = getSavedTeaState();
       if (!existingTea) {
         setTeaFinished(false);
@@ -766,7 +766,7 @@ export default function ChaChokroPage() {
                   className={`py-2 px-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/70'
-                      : `${t.inputBg} ${t.muted} border border-white/[0.06]`
+                      : `${t.inputBg} ${t.muted} border border-current/10`
                   }`}
                 >
                   {tea}
@@ -800,10 +800,10 @@ export default function ChaChokroPage() {
         }
       }}
     >
-      <div className={`flex h-full w-full flex-col overflow-hidden md:max-w-[440px] md:rounded-[26px] md:border md:border-white/[0.08] md:shadow-2xl ${t.shellBg}`}>
+      <div className={`flex h-full w-full flex-col overflow-hidden md:max-w-[440px] md:rounded-[26px] md:border md:border-current/10 md:shadow-2xl ${t.shellBg}`}>
         
-        {/* টপ হেডার (relative z-30 যাতে ড্রপডাউন মেনু সবসময় ওপরে থাকে) */}
-        <header className={`relative z-30 flex items-center justify-between border-b px-3.5 py-2.5 backdrop-blur-md ${t.headerBg}`}>
+        {/* টপ হেডার (backdrop-blur বাদ দেওয়া হয়েছে যাতে মেনুর ইনলাইন ব্লার কাজ করে) */}
+        <header className={`relative z-30 flex items-center justify-between border-b px-3.5 py-2.5 ${t.headerBg}`}>
           <div className="flex items-center gap-2.5">
             <TeaCupEmblem className="h-8 w-8" />
             <div className="flex flex-col leading-tight">
@@ -831,14 +831,20 @@ export default function ChaChokroPage() {
                 setShowHeaderMenu((prev) => !prev);
                 setShowThemeSubmenu(false);
               }}
-              className={`flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-black/15 active:scale-95 ${t.muted}`}
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-black/10 active:scale-95 ${t.muted}`}
               aria-label="More options"
             >
               <DotsIcon />
             </button>
 
             {showHeaderMenu && (
-              <div className={`absolute right-0 top-10 z-50 w-44 rounded-2xl border p-1.5 shadow-lg ${t.menuBg}`}>
+              <div
+                style={{
+                  backdropFilter: 'blur(24px)',
+                  WebkitBackdropFilter: 'blur(24px)'
+                }}
+                className={`absolute right-0 top-10 z-50 w-44 rounded-2xl border p-1.5 shadow-lg ${t.menuBg}`}
+              >
                 <button
                   onClick={handleBackToHomeDirect}
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
@@ -873,7 +879,7 @@ export default function ChaChokroPage() {
                 </button>
 
                 {showThemeSubmenu && (
-                  <div className="mt-1 space-y-0.5 rounded-xl bg-black/15 p-1">
+                  <div className="mt-1 space-y-0.5 rounded-xl bg-black/10 p-1">
                     {['system', 'light', 'dark'].map((mode) => (
                       <button
                         key={mode}
@@ -894,6 +900,21 @@ export default function ChaChokroPage() {
             )}
           </div>
         </header>
+
+        {/* মেনু ওপেন থাকলে পেছনের লেখার ওপর হালকা ব্লার পর্দা */}
+        {showHeaderMenu && (
+          <div
+            onClick={() => {
+              setShowHeaderMenu(false);
+              setShowThemeSubmenu(false);
+            }}
+            style={{
+              backdropFilter: 'blur(3px)',
+              WebkitBackdropFilter: 'blur(3px)'
+            }}
+            className="fixed inset-0 z-20 bg-black/20"
+          />
+        )}
 
         {/* ৪টি সিটের মিনিমাল স্ট্রিপ */}
         <section className={`relative z-10 border-b px-3 py-2.5 ${t.stripBg}`}>
@@ -1025,6 +1046,10 @@ export default function ChaChokroPage() {
                 {isMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
+                    style={{
+                      backdropFilter: 'blur(20px)',
+                      WebkitBackdropFilter: 'blur(20px)'
+                    }}
                     className={`mb-1 flex items-center gap-0.5 rounded-full border px-2 py-1 shadow-lg ${t.menuBg} ${
                       isMe ? 'self-end' : 'self-start'
                     }`}
