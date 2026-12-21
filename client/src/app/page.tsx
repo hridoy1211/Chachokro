@@ -17,7 +17,22 @@ const STATS_KEY = 'chachokro_stats';
 const THEME_KEY = 'chachokro_theme';
 const MUTE_KEY = 'chachokro_muted';
 const LANG_KEY = 'chachokro_lang';
+const CLIENT_ID_KEY = 'chachokro_client_id';
 const TEA_DURATION_MS = 10 * 60 * 1000; // ১০ মিনিট
+
+const getOrCreateClientId = () => {
+  if (typeof window === 'undefined') return '';
+  try {
+    let id = localStorage.getItem(CLIENT_ID_KEY);
+    if (!id) {
+      id = `u_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
+      localStorage.setItem(CLIENT_ID_KEY, id);
+    }
+    return id;
+  } catch (e) {
+    return `u_${Math.random().toString(36).slice(2, 10)}`;
+  }
+};
 
 const UI_TEXT = {
   bn: {
@@ -707,7 +722,9 @@ export default function ChaChokroPage() {
   };
 
   useEffect(() => {
-    const socket = io(SOCKET_URL);
+    const socket = io(SOCKET_URL, {
+      auth: { clientId: getOrCreateClientId() }
+    });
     socketRef.current = socket;
 
     const saved = getSavedSession();
@@ -1044,6 +1061,7 @@ export default function ChaChokroPage() {
     setHasSentFirstMsg(false);
     setTeaFinished(false);
     setTeaProgress(100);
+    setSelectedSnack(null);
     setDrawerView('menu');
   };
 
@@ -1148,7 +1166,8 @@ export default function ChaChokroPage() {
     setShowActionDrawer(true);
   };
 
-  const handleTogglePlusDrawer = () => {
+  const handleTogglePlusDrawer = (e) => {
+    if (e) e.stopPropagation();
     if (showActionDrawer) {
       setShowActionDrawer(false);
       setDrawerView('menu');
@@ -2124,9 +2143,9 @@ export default function ChaChokroPage() {
           </div>
         )}
 
-        {/* মোবাইল-ফ্রেন্ডলি ইনপুট বার (একটা মাত্র + বাটনসহ) */}
+        {/* মোবাইল-ফ্রেন্ডলি ইনপুট বার (+ বাটন ফর্মের বাইরে আলাদা রাখা হয়েছে) */}
         <footer className={`border-t px-3 py-2 ${t.footerBg}`} onClick={(e) => e.stopPropagation()}>
-          <form onSubmit={handleSend} className={`flex items-end gap-2 rounded-3xl py-1.5 pl-1.5 pr-1.5 ${t.inputBg}`}>
+          <div className={`flex items-end gap-2 rounded-3xl py-1.5 pl-1.5 pr-1.5 ${t.inputBg}`}>
             <button
               type="button"
               onPointerDown={(e) => e.preventDefault()}
@@ -2145,26 +2164,28 @@ export default function ChaChokroPage() {
                 <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#d98b3c] ring-2 ring-[#211a14] animate-pulse" />
               )}
             </button>
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={inputText}
-              onChange={handleTextareaChange}
-              onKeyDown={handleKeyDown}
-              placeholder={copy.placeholder}
-              className="max-h-24 flex-1 resize-none bg-transparent py-1.5 text-sm leading-snug placeholder:opacity-60 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!inputText.trim()}
-              onPointerDown={(e) => e.preventDefault()}
-              onMouseDown={(e) => e.preventDefault()}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d98b3c] text-[#110d0a] transition hover:bg-[#e59a4d] disabled:opacity-30 active:scale-95"
-              aria-label="Send"
-            >
-              <SendIcon />
-            </button>
-          </form>
+            <form onSubmit={handleSend} className="flex flex-1 items-end gap-2">
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                value={inputText}
+                onChange={handleTextareaChange}
+                onKeyDown={handleKeyDown}
+                placeholder={copy.placeholder}
+                className="max-h-24 flex-1 resize-none bg-transparent py-1.5 text-sm leading-snug placeholder:opacity-60 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!inputText.trim()}
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d98b3c] text-[#110d0a] transition hover:bg-[#e59a4d] disabled:opacity-30 active:scale-95"
+                aria-label="Send"
+              >
+                <SendIcon />
+              </button>
+            </form>
+          </div>
         </footer>
       </div>
 
@@ -2191,7 +2212,12 @@ export default function ChaChokroPage() {
                 {copy.stayBtn}
               </button>
               <button
-                onClick={() => confirmNextTable()}
+                onClick={() => {
+                  setShowNextModal(false);
+                  setRefillTea(me?.tea || selectedTea || 'দুধ চা');
+                  setRefillSnack(null);
+                  setShowNewTableTeaModal(true);
+                }}
                 className="flex-1 rounded-full bg-[#d98b3c] py-2.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d]"
               >
                 {copy.confirmNextBtn}

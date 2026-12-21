@@ -35,6 +35,7 @@ const offlineTimers = new Map();
 
 let tableCounter = 1;
 let totalVisitsSinceStart = 0;
+const activeClients = new Map(); // clientId -> Set of socket.id
 
 // ========================
 // হেলপার ফাংশন
@@ -173,8 +174,12 @@ function getNextPollForTable(tableId) {
   return deck.pop();
 }
 
+function getUniqueOnlineCount() {
+  return activeClients.size;
+}
+
 function broadcastOnlineCount() {
-  io.emit('online_count', io.engine.clientsCount);
+  io.emit('online_count', getUniqueOnlineCount());
 }
 
 function findOrCreateTable(excludeTableId = null) {
@@ -225,7 +230,7 @@ function serializeMembers(members) {
 // ========================
 app.get('/stats', (req, res) => {
   res.json({
-    onlineUsers: io.engine.clientsCount,
+    onlineUsers: getUniqueOnlineCount(),
     activeTables: tables.size,
     totalVisitsSinceStart
   });
@@ -236,6 +241,11 @@ app.get('/stats', (req, res) => {
 // ========================
 io.on('connection', (socket) => {
   let currentTableId = null;
+  const clientId = socket.handshake?.auth?.clientId || socket.id;
+  if (!activeClients.has(clientId)) {
+    activeClients.set(clientId, new Set());
+  }
+  activeClients.get(clientId).add(socket.id);
   broadcastOnlineCount();
 
   const joinTable = (tea = 'দুধ চা', snack = null, excludeTableId = null) => {
@@ -527,6 +537,11 @@ io.on('connection', (socket) => {
   socket.on('leave_table', () => leaveTableExplicitly());
 
   socket.on('disconnect', () => {
+    const sockets = activeClients.get(clientId);
+    if (sockets) {
+      sockets.delete(socket.id);
+      if (sockets.size === 0) activeClients.delete(clientId);
+    }
     markUserOffline();
     setTimeout(broadcastOnlineCount, 200);
   });
