@@ -7,7 +7,34 @@ import { io } from 'socket.io-client';
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
 const TEA_OPTIONS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '☕'];
+const QUICK_GREETINGS = ['হাই সবাই! কী নিয়ে আড্ডা চলছে?', 'সালাম! আমিও বসলাম'];
 const SESSION_KEY = 'chachokro_session';
+const MESSAGES_KEY = 'chachokro_messages';
+
+// বাংলা সংখ্যাকে ইংরেজিতে রূপান্তর + ফোন নম্বর ও সোশ্যাল মিডিয়া লিংক ফিল্টার
+const normalizeBengaliDigits = (str = '') => {
+  const bnDigits = '০১২৩৪৫৬৭৮৯';
+  return str.replace(/[০-৯]/g, (d) => bnDigits.indexOf(d).toString());
+};
+
+const containsRestrictedContact = (rawText = '') => {
+  const normalized = normalizeBengaliDigits(rawText.toLowerCase());
+  const strippedAll = normalized.replace(/[\s\-._()[\]]+/g, '');
+
+  // ১. বাংলাদেশি ফোন নম্বর (01[3-9]xxxxxxxx বা 8801[3-9]xxxxxxxx)
+  const bdPhoneRegex = /(?:\+?88)?01[3-9]\d{8}/;
+  if (bdPhoneRegex.test(strippedAll)) {
+    return 'প্রাইভেসির জন্য ফোন নম্বর শেয়ার করা যাবে না।';
+  }
+
+  // ২. সোশ্যাল মিডিয়া ও লিংক প্যাটার্ন (ডটের মাঝে স্পেস থাকলেও ধরবে)
+  const linkRegex = /(https?:\/\/|www\.|fb\s*\.\s*com|facebook\s*\.\s*com|instagram\s*\.\s*com|instagr\s*\.\s*am|wa\s*\.\s*me|t\s*\.\s*me|linkedin\s*\.\s*com|youtu\s*\.\s*be|youtube\s*\.\s*com|tiktok\s*\.\s*com|twitter\s*\.\s*com|x\s*\.\s*com|\.\s*(?:com|net|org|me|io|bd|xyz|info)\b)/i;
+  if (linkRegex.test(normalized)) {
+    return 'প্রাইভেসির জন্য কোনো লিংক বা সোশ্যাল মিডিয়া শেয়ার করা যাবে না।';
+  }
+
+  return null;
+};
 
 // মিনিমাল ক্লিন আইকনসমূহ
 const TeaCupEmblem = ({ className = 'h-11 w-11' }) => (
@@ -98,6 +125,7 @@ export default function ChaChokroPage() {
   const textareaRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const isTypingRef = useRef(false);
+  const warningTimeoutRef = useRef(null);
 
   // Swipe-to-Reply স্টেট
   const touchStartXRef = useRef(0);
@@ -120,8 +148,10 @@ export default function ChaChokroPage() {
   const [showNextModal, setShowNextModal] = useState(false);
   const [teaFinished, setTeaFinished] = useState(false);
   const [showTeaPicker, setShowTeaPicker] = useState(false);
+  const [hasSentFirstMsg, setHasSentFirstMsg] = useState(false);
+  const [filterWarning, setFilterWarning] = useState('');
 
-  // sessionStorage থেকে সেশন সেভ/পড়া (রিফ্রেশ প্রোটেকশন)
+  // sessionStorage থেকে সেশন সেভ/পড়া (রিফ্রেশ প্রোটেকশন)
   const saveSession = (data) => {
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(data));
@@ -140,18 +170,37 @@ export default function ChaChokroPage() {
   const clearSession = () => {
     try {
       sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(MESSAGES_KEY);
     } catch (e) {}
+  };
+
+  const showWarning = (msg) => {
+    setFilterWarning(msg);
+    if (warningTimeoutRef.current) clearTimeout(warningTimeoutRef.current);
+    warningTimeoutRef.current = setTimeout(() => {
+      setFilterWarning('');
+    }, 3500);
   };
 
   useEffect(() => {
     const socket = io(SOCKET_URL);
     socketRef.current = socket;
 
-    // রিফ্রেশের পর যদি আগের সেশন থাকে, সাথে সাথে চ্যাট রুমে রিকানেক্ট করবে
+    // রিফ্রেশের পর যদি আগের সেশন থাকে, সাথে সাথে চ্যাট রুম ও আগের মেসেজগুলো লোড করবে
     const saved = getSavedSession();
     if (saved && saved.tableId) {
       setHasJoined(true);
       setSelectedTea(saved.tea || 'দুধ চা');
+      try {
+        const savedMsgs = sessionStorage.getItem(MESSAGES_KEY);
+        if (savedMsgs) {
+          const parsed = JSON.parse(savedMsgs);
+          setMessages(parsed);
+          if (parsed.some((m) => m.type === 'chat' && m.seat === saved.seat)) {
+            setHasSentFirstMsg(true);
+          }
+        }
+      } catch (e) {}
     }
 
     socket.on('connect', () => {
@@ -236,9 +285,18 @@ export default function ChaChokroPage() {
     };
   }, []);
 
+  // নতুন মেসেজ বা টাইপিং হলে অটো-স্ক্রল
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, typingSeats]);
+
+  // মেসেজ আপডেট হলেই sessionStorage-এ সেভ করে রাখা
+  useEffect(() => {
+    if (!hasJoined || messages.length === 0) return;
+    try {
+      sessionStorage.setItem(MESSAGES_KEY, JSON.stringify(messages));
+    } catch (e) {}
+  }, [messages, hasJoined]);
 
   useEffect(() => {
     if (!me) return;
@@ -284,6 +342,7 @@ export default function ChaChokroPage() {
 
   const handleJoinTable = () => {
     setHasJoined(true);
+    setHasSentFirstMsg(false);
     if (socketRef.current) {
       socketRef.current.emit('join_table', { tea: selectedTea });
     }
@@ -297,23 +356,35 @@ export default function ChaChokroPage() {
     }
   };
 
-  const handleSend = (e) => {
-    if (e) e.preventDefault();
-    if (!inputText.trim() || !socketRef.current) return;
+  const sendMessageText = (textToSend) => {
+    if (!textToSend.trim() || !socketRef.current) return;
+
+    const restrictedMsg = containsRestrictedContact(textToSend);
+    if (restrictedMsg) {
+      showWarning(restrictedMsg);
+      return;
+    }
 
     socketRef.current.emit('send_message', {
-      text: inputText,
+      text: textToSend,
       replyTo: replyTo
         ? { id: replyTo.id, seat: replyTo.seat, text: replyTo.text }
         : null
     });
 
+    setHasSentFirstMsg(true);
     stopTyping();
     setInputText('');
     setReplyTo(null);
+    setFilterWarning('');
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
+  };
+
+  const handleSend = (e) => {
+    if (e) e.preventDefault();
+    sendMessageText(inputText);
   };
 
   const handleKeyDown = (e) => {
@@ -330,6 +401,7 @@ export default function ChaChokroPage() {
   const handleTextareaChange = (e) => {
     const val = e.target.value;
     setInputText(val);
+    if (filterWarning) setFilterWarning('');
     e.target.style.height = 'auto';
     e.target.style.height = `${Math.min(e.target.scrollHeight, 100)}px`;
 
@@ -345,7 +417,7 @@ export default function ChaChokroPage() {
       typingTimeoutRef.current = setTimeout(() => {
         socketRef.current?.emit('typing', { isTyping: false });
         isTypingRef.current = false;
-      }, 12000); // ১২ সেকেন্ড নিষ্ক্রিয় থাকলে অটো অফ
+      }, 12000);
     } else {
       stopTyping();
     }
@@ -369,6 +441,7 @@ export default function ChaChokroPage() {
     setReplyTo(null);
     setActiveMsgMenu(null);
     setTypingSeats([]);
+    setHasSentFirstMsg(false);
     clearSession();
     socketRef.current.emit('next_table', { tea: me?.tea || selectedTea });
   };
@@ -407,7 +480,7 @@ export default function ChaChokroPage() {
           </div>
 
           <h1 className="text-[26px] sm:text-[29px] font-bold leading-[1.3] tracking-tight text-[#f3ebe1] mb-2.5">
-            চায়ে চুমুক, অচেনা মন,
+            চায়ে চুমুক, অচেনা মন,
             <br />
             জমুক আড্ডা সারাক্ষণ।
           </h1>
@@ -418,7 +491,7 @@ export default function ChaChokroPage() {
 
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#211913] border border-[#d98b3c]/15 text-xs text-[#e0d3c5] mb-5">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>{onlineCount} জন এখন আড্ডায় আছেন</span>
+            <span>{onlineCount} জন এখন আড্ডায় আছেন</span>
           </div>
 
           <button
@@ -453,7 +526,7 @@ export default function ChaChokroPage() {
               জিরো হিস্ট্রি
             </span>
             <span className="h-1 w-1 rounded-full bg-[#4a3b2e]" />
-            <span>✓ সাময়িক চ্যাট</span>
+            <span>✓ সাময়িক চ্যাট</span>
           </div>
         </div>
       </main>
@@ -483,18 +556,13 @@ export default function ChaChokroPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <span className="rounded-full bg-[#211913] px-2.5 py-1 text-[11px] font-medium text-[#d8cabd]">
-              {members.length}/4
-            </span>
-            <button
-              onClick={() => setShowNextModal(true)}
-              className="flex items-center gap-1 rounded-full bg-[#d98b3c] px-3 py-1.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
-            >
-              <NextIcon />
-              <span>Next</span>
-            </button>
-          </div>
+          <button
+            onClick={() => setShowNextModal(true)}
+            className="flex items-center gap-1 rounded-full bg-[#d98b3c] px-3.5 py-1.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
+          >
+            <NextIcon />
+            <span>Next</span>
+          </button>
         </header>
 
         {/* ৪টি সিটের মিনিমাল স্ট্রিপ */}
@@ -531,7 +599,7 @@ export default function ChaChokroPage() {
                     {isMe ? 'তুমি' : seatNum}
                   </div>
                   <span className={`text-[10px] leading-none truncate max-w-full ${teaFinished && isMe ? 'font-semibold text-[#e5a663]' : 'text-[#8c7c6e]'}`}>
-                    {teaFinished && isMe ? 'চা শেষ!' : user.tea}
+                    {teaFinished && isMe ? 'রিফিল' : user.tea}
                   </span>
                 </button>
               );
@@ -541,7 +609,7 @@ export default function ChaChokroPage() {
           {(teaFinished || showTeaPicker) && (
             <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-[#110d0a] p-2">
               <span className="mr-1 text-[11px] text-[#c2b2a3]">
-                {teaFinished ? 'চা শেষ! রিফিল করুন:' : 'চা পরিবর্তন:'}
+                {teaFinished ? 'চা শেষ! রিফিল করো:' : 'চা পরিবর্তন:'}
               </span>
               {TEA_OPTIONS.map((teaName) => (
                 <button
@@ -578,8 +646,12 @@ export default function ChaChokroPage() {
                 if (displayText.includes(myLabel)) {
                   displayText = displayText
                     .replace(myLabel, 'তুমি')
-                    .replace('করলেন', 'করলে')
-                    .replace('বসলেন', 'বসলে');
+                    .replace('বসেছেন', 'বসেছো')
+                    .replace('বসলেন', 'বসেছো')
+                    .replace('করলেন', 'করেছো')
+                    .replace('করেছেন', 'করেছো')
+                    .replace('উঠে গেলেন', 'উঠে গেছো')
+                    .replace('চলে গেলেন', 'চলে গেছো');
                 }
               }
 
@@ -591,7 +663,6 @@ export default function ChaChokroPage() {
                 </div>
               );
             }
-
             const isMe = me && msg.seat === me.seat;
             const isMenuOpen = activeMsgMenu === msg.id;
             const reactionsEntries = Object.entries(msg.reactions || {});
@@ -605,7 +676,7 @@ export default function ChaChokroPage() {
                 onTouchMove={(e) => handleTouchMove(e, msg.id)}
                 onTouchEnd={() => handleTouchEnd(msg)}
               >
-                {/* সোয়াইপ করার সময় দেখা যাওয়া রিপ্লাই আইকন */}
+                {/* সোয়াইপ করার সময় দেখা যাওয়া রিপ্লাই আইকন */}
                 {isBeingSwiped && swipeOffset > 8 && (
                   <div
                     className="pointer-events-none absolute top-1/2 left-1 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[#2a1f16] text-[#d98b3c]"
@@ -646,7 +717,7 @@ export default function ChaChokroPage() {
                   </div>
                 )}
 
-                {/* ছিমছাম মেসেজ বাবল (বক্সের ভেতর বক্স ছাড়া, স্লিম রিপ্লাই কোট) */}
+                {/* ছিমছাম মেসেজ বাবল (বক্সের ভেতর বক্স ছাড়া, স্লিম রিপ্লাই কোট) */}
                 <div
                   onClick={(e) => {
                     e.stopPropagation();
@@ -739,6 +810,29 @@ export default function ChaChokroPage() {
 
           <div ref={chatEndRef} />
         </main>
+
+        {/* প্রথম মেসেজের আগ পর্যন্ত শুধু ২টি কুইক গ্রিটিং বাটন */}
+        {connected && members.length > 1 && !hasSentFirstMsg && !replyTo && (
+          <div className="flex flex-wrap gap-1.5 bg-[#140f0c] px-3.5 pb-2">
+            {QUICK_GREETINGS.map((greet) => (
+              <button
+                key={greet}
+                type="button"
+                onClick={() => sendMessageText(greet)}
+                className="rounded-full bg-[#1e1712] px-3 py-1.5 text-[11.5px] text-[#c9baab] transition hover:bg-[#2a1f16] hover:text-[#e5a663] active:scale-95"
+              >
+                {greet}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* নম্বর/লিংক ব্লক ওয়ার্নিং */}
+        {filterWarning && (
+          <div className="bg-[#2a1814] px-4 py-1.5 text-center text-[11px] text-[#f0a58e]">
+            {filterWarning}
+          </div>
+        )}
 
         {/* স্লিম রিপ্লাই প্রিভিউ বার */}
         {replyTo && (
