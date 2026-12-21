@@ -521,6 +521,7 @@ export default function ChaChokroPage() {
   const [swipeOffset, setSwipeOffset] = useState(0);
 
   const [hasJoined, setHasJoined] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [selectedTea, setSelectedTea] = useState('দুধ চা');
   const [selectedSnack, setSelectedSnack] = useState(null); // null = আর কিছু না মামা
 
@@ -766,6 +767,7 @@ export default function ChaChokroPage() {
         }
       } catch (e) {}
     }
+    setIsCheckingSession(false);
 
     socket.on('connect', () => {
       setConnected(true);
@@ -1288,6 +1290,9 @@ export default function ChaChokroPage() {
   const receiptGuestsCount = (sessionStats.seenSeats || []).length;
 
   // ১. স্টার্ট স্ক্রিন
+  if (isCheckingSession) {
+    return <main className={`min-h-[100dvh] w-full ${t.pageBg}`} />;
+  }
   if (!hasJoined) {
     return (
       <main
