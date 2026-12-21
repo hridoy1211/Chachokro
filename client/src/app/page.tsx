@@ -21,19 +21,36 @@ const containsRestrictedContact = (rawText = '') => {
   const normalized = normalizeBengaliDigits(rawText.toLowerCase());
   const strippedAll = normalized.replace(/[\s\-._()[\]]+/g, '');
 
-  // ১. বাংলাদেশি ফোন নম্বর (01[3-9]xxxxxxxx বা 8801[3-9]xxxxxxxx)
   const bdPhoneRegex = /(?:\+?88)?01[3-9]\d{8}/;
   if (bdPhoneRegex.test(strippedAll)) {
     return 'প্রাইভেসির জন্য ফোন নম্বর শেয়ার করা যাবে না।';
   }
 
-  // ২. সোশ্যাল মিডিয়া ও লিংক প্যাটার্ন (ডটের মাঝে স্পেস থাকলেও ধরবে)
   const linkRegex = /(https?:\/\/|www\.|fb\s*\.\s*com|facebook\s*\.\s*com|instagram\s*\.\s*com|instagr\s*\.\s*am|wa\s*\.\s*me|t\s*\.\s*me|linkedin\s*\.\s*com|youtu\s*\.\s*be|youtube\s*\.\s*com|tiktok\s*\.\s*com|twitter\s*\.\s*com|x\s*\.\s*com|\.\s*(?:com|net|org|me|io|bd|xyz|info)\b)/i;
   if (linkRegex.test(normalized)) {
     return 'প্রাইভেসির জন্য কোনো লিংক বা সোশ্যাল মিডিয়া শেয়ার করা যাবে না।';
   }
 
   return null;
+};
+
+// ব্রাউজার নোটিফিকেশন হেলপার (একই tag দিয়ে বারবার নতুন বার জমা বন্ধ করে)
+const showSingleNotification = (title, body, tag) => {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+
+  try {
+    const n = new Notification(title, {
+      body,
+      tag,
+      renotify: false,
+      silent: true
+    });
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+  } catch (e) {}
 };
 
 // মিনিমাল ক্লিন আইকনসমূহ
@@ -126,6 +143,7 @@ export default function ChaChokroPage() {
   const typingTimeoutRef = useRef(null);
   const isTypingRef = useRef(false);
   const warningTimeoutRef = useRef(null);
+  const longPressTimerRef = useRef(null);
 
   // Swipe-to-Reply স্টেট
   const touchStartXRef = useRef(0);
@@ -142,6 +160,8 @@ export default function ChaChokroPage() {
   const [members, setMembers] = useState([]);
   const [messages, setMessages] = useState([]);
   const [typingSeats, setTypingSeats] = useState([]);
+  const [unstableSeats, setUnstableSeats] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [inputText, setInputText] = useState('');
   const [replyTo, setReplyTo] = useState(null);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
@@ -151,7 +171,6 @@ export default function ChaChokroPage() {
   const [hasSentFirstMsg, setHasSentFirstMsg] = useState(false);
   const [filterWarning, setFilterWarning] = useState('');
 
-  // sessionStorage থেকে সেশন সেভ/পড়া (রিফ্রেশ প্রোটেকশন)
   const saveSession = (data) => {
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(data));
@@ -186,7 +205,6 @@ export default function ChaChokroPage() {
     const socket = io(SOCKET_URL);
     socketRef.current = socket;
 
-    // রিফ্রেশের পর যদি আগের সেশন থাকে, সাথে সাথে চ্যাট রুম ও আগের মেসেজগুলো লোড করবে
     const saved = getSavedSession();
     if (saved && saved.tableId) {
       setHasJoined(true);
@@ -244,12 +262,24 @@ export default function ChaChokroPage() {
       });
     });
 
+    socket.on('network_status', ({ seat, unstable }) => {
+      setUnstableSeats((prev) => {
+        if (unstable) return prev.includes(seat) ? prev : [...prev, seat];
+        return prev.filter((s) => s !== seat);
+      });
+    });
+
     socket.on('system_message', (sysMsg) => {
       setMessages((prev) => [...prev, { ...sysMsg, type: 'system' }]);
     });
 
     socket.on('receive_message', (msg) => {
       setMessages((prev) => [...prev, { ...msg, type: 'chat', reactions: msg.reactions || {} }]);
+      if (typeof document !== 'undefined' && document.hidden) {
+        setUnreadCount((c) => c + 1);
+        // সব নতুন মেসেজের জন্য একটাই নোটিফিকেশন বার (tag: 'chachokro-msg')
+        showSingleNotification('চা চক্র', 'নতুন মেসেজ এসেছে।', 'chachokro-msg');
+      }
     });
 
     socket.on('reaction_updated', ({ messageId, emoji, seat }) => {
@@ -288,7 +318,7 @@ export default function ChaChokroPage() {
   // নতুন মেসেজ বা টাইপিং হলে অটো-স্ক্রল
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, typingSeats]);
+  }, [messages, typingSeats, unstableSeats]);
 
   // মেসেজ আপডেট হলেই sessionStorage-এ সেভ করে রাখা
   useEffect(() => {
@@ -298,28 +328,69 @@ export default function ChaChokroPage() {
     } catch (e) {}
   }, [messages, hasJoined]);
 
+  // চা শেষের টাইমার + আলাদা নোটিফিকেশন বার (tag: 'chachokro-tea')
   useEffect(() => {
     if (!me) return;
     setTeaFinished(false);
     const timer = setTimeout(() => {
       setTeaFinished(true);
+      if (typeof document !== 'undefined' && document.hidden) {
+        showSingleNotification('চা চক্র', '☕ তোমার চা শেষ হয়ে গেছে, রিফিল করো!', 'chachokro-tea');
+      }
     }, 180000);
     return () => clearTimeout(timer);
   }, [me?.tea]);
 
-  // মোবাইল-ফার্স্ট স্মুথ Swipe-to-Reply
+  // অন্য ট্যাবে থাকলে ট্যাব টাইটেলে আলাদা নোটিফিকেশন (মেসেজ vs চা শেষ)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        setUnreadCount(0);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const bnNum = (n) => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
+
+    if (unreadCount > 0 && teaFinished) {
+      document.title = `(${bnNum(unreadCount)}) ☕ চা শেষ! • চা চক্র`;
+    } else if (unreadCount > 0) {
+      document.title = `(${bnNum(unreadCount)}) নতুন মেসেজ • চা চক্র`;
+    } else if (teaFinished) {
+      document.title = `☕ চা শেষ! • চা চক্র`;
+    } else {
+      document.title = 'চা চক্র | Cha Chokro';
+    }
+  }, [unreadCount, teaFinished]);
+
+  // মোবাইল-ফার্স্ট স্মুথ Swipe-to-Reply + Long Press Reaction
   const handleTouchStart = (e, msgId) => {
     touchStartXRef.current = e.touches[0].clientX;
     touchStartYRef.current = e.touches[0].clientY;
     setSwipingMsgId(msgId);
     setSwipeOffset(0);
+
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = setTimeout(() => {
+      setActiveMsgMenu(msgId);
+      setSwipingMsgId(null);
+      setSwipeOffset(0);
+    }, 420);
   };
 
   const handleTouchMove = (e, msgId) => {
-    if (swipingMsgId !== msgId) return;
     const deltaX = e.touches[0].clientX - touchStartXRef.current;
     const deltaY = Math.abs(e.touches[0].clientY - touchStartYRef.current);
 
+    if (Math.abs(deltaX) > 10 || deltaY > 10) {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    }
+
+    if (swipingMsgId !== msgId) return;
     if (deltaY > 22 && deltaX < 22) {
       setSwipingMsgId(null);
       setSwipeOffset(0);
@@ -332,6 +403,7 @@ export default function ChaChokroPage() {
   };
 
   const handleTouchEnd = (msg) => {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
     if (swipingMsgId === msg.id && swipeOffset >= 46) {
       setReplyTo(msg);
       textareaRef.current?.focus();
@@ -341,6 +413,13 @@ export default function ChaChokroPage() {
   };
 
   const handleJoinTable = () => {
+    // নোটিফিকেশন পারমিশন চাওয়া (শুধু একবার, Allow দিলে স্লাইড-ডাউন প্যানেলে আসবে)
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      try {
+        Notification.requestPermission();
+      } catch (e) {}
+    }
+
     setHasJoined(true);
     setHasSentFirstMsg(false);
     if (socketRef.current) {
@@ -397,7 +476,6 @@ export default function ChaChokroPage() {
     }
   };
 
-  // স্মার্ট টাইপিং লজিক: লেখা থাকা পর্যন্ত চালু থাকবে, ১২ সেকেন্ড একদম চুপ থাকলে অফ হবে
   const handleTextareaChange = (e) => {
     const val = e.target.value;
     setInputText(val);
@@ -441,6 +519,8 @@ export default function ChaChokroPage() {
     setReplyTo(null);
     setActiveMsgMenu(null);
     setTypingSeats([]);
+    setUnstableSeats([]);
+    setUnreadCount(0);
     setHasSentFirstMsg(false);
     clearSession();
     socketRef.current.emit('next_table', { tea: me?.tea || selectedTea });
@@ -461,7 +541,7 @@ export default function ChaChokroPage() {
     members.find((m) => m.seat === seatNum) || null
   );
 
-  // ১. ব্যালেন্সড ও ইউনিক "চা চক্র" স্টার্ট স্ক্রিন
+  // ১. স্টার্ট স্ক্রিন
   if (!hasJoined) {
     return (
       <main className="min-h-[100dvh] w-full flex items-center justify-center px-4 py-6 bg-[#110d0a] text-[#f3ebe1]">
@@ -676,7 +756,6 @@ export default function ChaChokroPage() {
                 onTouchMove={(e) => handleTouchMove(e, msg.id)}
                 onTouchEnd={() => handleTouchEnd(msg)}
               >
-                {/* সোয়াইপ করার সময় দেখা যাওয়া রিপ্লাই আইকন */}
                 {isBeingSwiped && swipeOffset > 8 && (
                   <div
                     className="pointer-events-none absolute top-1/2 left-1 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[#2a1f16] text-[#d98b3c]"
@@ -686,7 +765,6 @@ export default function ChaChokroPage() {
                   </div>
                 )}
 
-                {/* ট্যাপ/ক্লিক রিঅ্যাকশন মেনু */}
                 {isMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
@@ -717,7 +795,6 @@ export default function ChaChokroPage() {
                   </div>
                 )}
 
-                {/* ছিমছাম মেসেজ বাবল (বক্সের ভেতর বক্স ছাড়া, স্লিম রিপ্লাই কোট) */}
                 <div
                   onClick={(e) => {
                     e.stopPropagation();
@@ -726,9 +803,11 @@ export default function ChaChokroPage() {
                       setReplyTo(msg);
                       setActiveMsgMenu(null);
                       textareaRef.current?.focus();
-                    } else {
-                      setActiveMsgMenu(isMenuOpen ? null : msg.id);
                     }
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setActiveMsgMenu(isMenuOpen ? null : msg.id);
                   }}
                   style={{
                     transform: isBeingSwiped ? `translateX(${swipeOffset}px)` : 'translateX(0px)',
@@ -768,7 +847,6 @@ export default function ChaChokroPage() {
                   </div>
                 </div>
 
-                {/* রিঅ্যাকশন চিপস */}
                 {reactionsEntries.length > 0 && (
                   <div className={`mt-1 flex flex-wrap gap-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
                     {reactionsEntries.map(([emoji, seatsList]) => (
@@ -804,6 +882,16 @@ export default function ChaChokroPage() {
               </span>
               <span>
                 {typingSeats.map((s) => `অতিথি ${s}`).join(', ')} লিখছেন...
+              </span>
+            </div>
+          )}
+
+          {/* ডাইনামিক নেটওয়ার্ক ওয়ার্নিং (সমস্যা ঠিক হলেই অটো সরে যাবে) */}
+          {unstableSeats.length > 0 && (
+            <div className="flex items-center gap-1.5 px-1 text-xs text-[#d98b3c]">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#d98b3c]" />
+              <span>
+                {unstableSeats.map((s) => `অতিথি ${s}`).join(', ')}-এর নেটওয়ার্কে সমস্যা হচ্ছে...
               </span>
             </div>
           )}

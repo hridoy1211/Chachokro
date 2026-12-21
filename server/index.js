@@ -15,7 +15,8 @@ const io = new Server(server, {
 });
 
 const tables = new Map();
-const tableTopicDecks = new Map(); // প্রতিটি টেবিলে যাতে টপিক রিপিট না হয়
+const tableTopicDecks = new Map();
+const pendingDisconnects = new Map(); // নেটওয়ার্ক আনস্টেবল/রিফ্রেশের জন্য ১২ সেকেন্ডের গ্রেস পিরিয়ড
 let tableCounter = 1;
 let totalVisitsToday = 0;
 const MAX_SEATS = 4;
@@ -30,7 +31,7 @@ function getBDTime() {
   });
 }
 
-// হালকা আড্ডা ও স্ল্যাং এলাউড — শুধু চরম আপত্তিকর/হ্যারাসমেন্ট শব্দগুলো ফিল্টার হবে
+// চরম আপত্তিকর/হ্যারাসমেন্ট শব্দ ফিল্টার
 const SEVERE_BAD_WORDS = [
   'চুদ',
   'খানকি',
@@ -46,47 +47,33 @@ function filterText(text) {
   return clean;
 }
 
-// ১. সব সময়ের জন্য (Anytime Topics — "আপনি" ও বাস্তবসম্মত)
 const ANYTIME_TOPICS = [
-  // চা, কফি ও আড্ডা
   'দুধ চা নাকি রং চা? আর চিনি কতটুকু পছন্দ করেন?',
   'চায়ের সাথে আপনার কাছে কোনটা বেশি জমে? বিস্কুট, টোস্ট, কেক, নাকি শুধুই চা?',
   'চা নাকি কফি—কোনটা ছাড়া আপনার দিন ঠিকঠাক শুরু হয় না?',
   'জীবনে খাওয়া সবচেয়ে ভালো চায়ের দোকানের কোনো গল্প আছে?',
-
-  // খাবারদাবার
   'কাচ্চি নাকি তেহারি—আপনার ভোট কোন দিকে?',
   'ফুচকা নাকি চটপটি? আর টকটা কেমন পছন্দ করেন?',
   'এমন একটা খাবারের নাম বলুন যেটা সবাই খুব পছন্দ করে, কিন্তু আপনার একদমই ভালো লাগে না।',
   'হুট করে খুব খিদে লাগলে সাধারণত কী খান?',
-
-  // নস্টালজিয়া ও ছোটবেলা
   'ছোটবেলার কোন জিনিসটা এখন সবচেয়ে বেশি মনে পড়ে?',
   'স্কুল-কলেজ পালিয়ে কখনো ধরা খেয়েছেন?',
   'আগে লোডশেডিং হলে কী করতেন? এখন তো কারেন্ট গেলেও সবাই ফোনেই থাকে।',
   'ছোটবেলার কোন কার্টুনটা এখনও দেখতে মন চায়?',
-
-  // ঘোরাঘুরি, শহর ও আবহাওয়া
   'পাহাড় নাকি সমুদ্র? হঠাৎ ছুটি পেলে কোনদিকে যাবেন?',
   'বৃষ্টি নামলে আপনার কী করতে ইচ্ছা করে?',
   'ঢাকার জ্যামে আটকে থাকলে সময় কাটান কীভাবে?',
   'ফ্রি প্লেনের টিকিট পেলে কালকেই কোন দেশে যেতেন?',
   'এমন একটা জায়গার নাম বলুন যেখানে বারবার গেলেও বিরক্ত লাগে না।',
-
-  // গান, মুভি ও বই
   'এই মুহূর্তে আপনার মাথায় কোন গানটা ঘুরছে?',
   'এমন একটা মুভি বা নাটক বলুন যেটা যতবার দেখেন ভালো লাগে।',
   'শেষ কোন সিনেমা বা সিরিজ দেখে সত্যিই মন খারাপ হয়ে গিয়েছিল?',
   'হুমায়ূন আহমেদের কোন চরিত্রটা আপনার সবচেয়ে ভালো লাগে?',
-
-  // হালকা-ফুলকা ও মজার প্রশ্ন
   'হঠাৎ ১০ কোটি টাকা পেলে কাল সকালে প্রথম কাজটা কী করবেন?',
   'মানুষের মন পড়তে পারলে ভালো হতো, নাকি অদৃশ্য হতে পারলে?',
   'ভবিষ্যৎ দেখার সুযোগ পেলে কি দেখবেন, নাকি সারপ্রাইজই রাখবেন?',
   'সারাজীবন শুধু একটা খাবার খেয়ে থাকতে হলে কোনটা বেছে নেবেন?',
   'জীবনের সবচেয়ে অদ্ভুত বা মজার অভিজ্ঞতাটা কী?',
-
-  // রিয়েল লাইফ কথাবার্তা
   'নিজের কোন অভ্যাসটা অনেক চেষ্টা করেও বদলাতে পারছেন না?',
   'মন খারাপ হলে সাধারণত কী করেন?',
   'পড়াশোনা বা কাজের বাইরে ফ্রি টাইমে কী করতে ভালো লাগে?',
@@ -95,7 +82,6 @@ const ANYTIME_TOPICS = [
   'পাঁচ বছর আগের নিজেকে একটা কথা বলার সুযোগ পেলে কী বলতেন?'
 ];
 
-// ২. সময় অনুযায়ী ডাইনামিক টপিক (বাংলাদেশের সময় অনুযায়ী)
 const MORNING_TOPICS = [
   'আজকের সকালটা কেমন শুরু হলো?',
   'সকালে নাস্তায় কী খেলেন, নাকি এখনও খাননি?',
@@ -194,13 +180,19 @@ io.on('connection', (socket) => {
   };
 
   socket.on('join_table', ({ tea = 'দুধ চা' } = {}) => {
-    if (currentTableId) handleLeave();
+    if (currentTableId) handleLeave(true);
     joinTableLogic(tea, null);
   });
 
-  // রিফ্রেশ প্রোটেকশন: একই টেবিলে ও একই সিটে রিকানেক্ট
+  // রিফ্রেশ ও নেটওয়ার্ক রিকানেক্ট প্রোটেকশন
   socket.on('reconnect_table', ({ tableId, seat, tea = 'দুধ চা' } = {}) => {
-    if (currentTableId) handleLeave();
+    if (currentTableId) handleLeave(true);
+    const pendingKey = `${tableId}_${seat}`;
+    if (pendingDisconnects.has(pendingKey)) {
+      clearTimeout(pendingDisconnects.get(pendingKey));
+      pendingDisconnects.delete(pendingKey);
+    }
+
     if (tableId && tables.has(tableId)) {
       const members = tables.get(tableId);
       if (members.length < MAX_SEATS) {
@@ -215,16 +207,16 @@ io.on('connection', (socket) => {
 
         socket.emit('joined', { me: user, members, tableId: currentTableId });
         socket.to(currentTableId).emit('members_updated', { members });
+        io.to(currentTableId).emit('network_status', { seat: targetSeat, unstable: false });
         return;
       }
     }
-    // আগের টেবিল না থাকলে বা ফুল হয়ে গেলে নতুন টেবিলে বসিয়ে দাও
     joinTableLogic(tea, null);
   });
 
   socket.on('next_table', ({ tea = 'দুধ চা' } = {}) => {
     const oldTableId = currentTableId;
-    if (currentTableId) handleLeave();
+    if (currentTableId) handleLeave(true);
     joinTableLogic(tea, oldTableId);
   });
 
@@ -245,7 +237,7 @@ io.on('connection', (socket) => {
       text: cleanText,
       replyTo,
       reactions: {},
-      time: getBDTime() // বাংলাদেশ সময় (Asia/Dhaka)
+      time: getBDTime()
     });
   });
 
@@ -296,34 +288,60 @@ io.on('connection', (socket) => {
     });
   });
 
-  const handleLeave = () => {
+  const handleLeave = (immediate = true) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
-    const members = tables.get(currentTableId);
+    const leavingTableId = currentTableId;
+    const members = tables.get(leavingTableId);
     const leavingUser = members.find((m) => m.id === socket.id);
 
     const updatedMembers = members.filter((m) => m.id !== socket.id);
-    socket.leave(currentTableId);
+    socket.leave(leavingTableId);
+    currentTableId = null;
 
     if (updatedMembers.length === 0) {
-      tables.delete(currentTableId);
-      tableTopicDecks.delete(currentTableId);
-    } else {
-      tables.set(currentTableId, updatedMembers);
-      if (leavingUser) {
-        io.to(currentTableId).emit('members_updated', { members: updatedMembers });
-        io.to(currentTableId).emit('user_typing', { seat: leavingUser.seat, isTyping: false });
-        io.to(currentTableId).emit('system_message', {
-          id: `sys_${Date.now()}_${Math.random()}`,
-          text: `অতিথি ${leavingUser.seat} টেবিল থেকে উঠে গেছেন`
-        });
-      }
+      tables.delete(leavingTableId);
+      tableTopicDecks.delete(leavingTableId);
+      return;
     }
-    currentTableId = null;
+
+    tables.set(leavingTableId, updatedMembers);
+    if (!leavingUser) return;
+
+    const finalizeLeave = () => {
+      io.to(leavingTableId).emit('network_status', { seat: leavingUser.seat, unstable: false });
+      const latestMembers = tables.get(leavingTableId) || [];
+      io.to(leavingTableId).emit('members_updated', { members: latestMembers });
+      io.to(leavingTableId).emit('user_typing', { seat: leavingUser.seat, isTyping: false });
+      io.to(leavingTableId).emit('system_message', {
+        id: `sys_${Date.now()}_${Math.random()}`,
+        text: `অতিথি ${leavingUser.seat} টেবিল থেকে উঠে গেছেন`
+      });
+    };
+
+    if (immediate) {
+      finalizeLeave();
+    } else {
+      io.to(leavingTableId).emit('network_status', { seat: leavingUser.seat, unstable: true });
+
+      const pendingKey = `${leavingTableId}_${leavingUser.seat}`;
+      if (pendingDisconnects.has(pendingKey)) {
+        clearTimeout(pendingDisconnects.get(pendingKey));
+      }
+      const timer = setTimeout(() => {
+        pendingDisconnects.delete(pendingKey);
+        const currentMembers = tables.get(leavingTableId) || [];
+        const reconnected = currentMembers.some((m) => m.seat === leavingUser.seat);
+        if (!reconnected) {
+          finalizeLeave();
+        }
+      }, 12000);
+      pendingDisconnects.set(pendingKey, timer);
+    }
   };
 
-  socket.on('leave_table', handleLeave);
+  socket.on('leave_table', () => handleLeave(true));
   socket.on('disconnect', () => {
-    handleLeave();
+    handleLeave(false);
     setTimeout(broadcastOnlineCount, 200);
   });
 });
