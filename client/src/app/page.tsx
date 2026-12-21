@@ -440,6 +440,20 @@ const CloseIcon = ({ className = 'h-3.5 w-3.5' }) => (
     <path d="M18 6 6 18M6 6l12 12" />
   </svg>
 );
+const DoubleCheckIcon = ({ className = 'h-3.5 w-3.5' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.1"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M18 6 7 17l-5-5" />
+    <path d="m22 10-7.5 7.5L13 16" />
+  </svg>
+);
 
 const LockIcon = ({ className = 'h-3.5 w-3.5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -2019,14 +2033,16 @@ export default function ChaChokroPage() {
                           setExpandedSeenMsgId((prev) => (prev === msg.id ? null : msg.id));
                         }}
                         title={seenText}
-                        className={`text-[10.5px] leading-none transition ${
+                        className={`inline-flex items-center transition ${
                           seenByList.length > 0
-                            ? 'text-[#38bdf8] opacity-100'
-                            : `${t.muted} opacity-55`
+                            ? theme === 'light'
+                              ? 'text-[#b86b24] opacity-100'
+                              : 'text-[#e5a663] opacity-100'
+                            : `${t.muted} opacity-45`
                         }`}
                         aria-label={seenText}
                       >
-                        ✓✓
+                        <DoubleCheckIcon className="h-3.5 w-3.5" />
                       </button>
                     )}
                   </div>
