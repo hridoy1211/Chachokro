@@ -1170,12 +1170,6 @@ export default function ChaChokroPage() {
 
   const handleTogglePlusDrawer = (e) => {
     if (e) e.stopPropagation();
-    // মোবাইলে + বাটনে চাপলে যাতে কিবোর্ড না ওঠে বা খোলা থাকলে নেমে যায়
-    textareaRef.current?.blur();
-    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-
     if (showActionDrawer) {
       setShowActionDrawer(false);
       setDrawerView('menu');
@@ -2159,6 +2153,8 @@ export default function ChaChokroPage() {
           <div className="flex items-end gap-2">
             <button
               type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={handleTogglePlusDrawer}
               className={`relative flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-current/12 transition active:scale-95 ${
                 showActionDrawer
