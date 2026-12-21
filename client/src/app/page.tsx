@@ -17,6 +17,7 @@ const STATS_KEY = 'chachokro_stats';
 const THEME_KEY = 'chachokro_theme';
 const MUTE_KEY = 'chachokro_muted';
 const LANG_KEY = 'chachokro_lang';
+const CLIENT_ID_KEY = 'chachokro_client_id';
 const LAST_ACTIVE_KEY = 'chachokro_last_active';
 const SESSION_TTL_MS = 4 * 60 * 1000; // ৪ মিনিট বাইরে থাকলে সেশন এক্সপায়ার হবে
 const TEA_DURATION_MS = 10 * 60 * 1000; // ১০ মিনিট
@@ -116,7 +117,9 @@ const UI_TEXT = {
     notifTea: '☕ তোমার চা শেষ! রিফিল করো।',
     notifMsg: 'নতুন মেসেজ এসেছে।',
     tabMsg: (n) => `${n} নতুন মেসেজ`,
-    tabTea: '☕ চা শেষ!'
+    tabTea: '☕ চা শেষ!',
+    seenBy: (list) => `দেখেছেন: ${list}`,
+    notSeenYet: 'এখনো কেউ দেখেনি'
   },
   en: {
     noLogin: 'No login or profile needed.',
@@ -198,7 +201,9 @@ const UI_TEXT = {
     notifTea: '☕ Your tea is finished! Refill now.',
     notifMsg: 'New message received.',
     tabMsg: (n) => `${n} new message`,
-    tabTea: '☕ Tea finished!'
+    tabTea: '☕ Tea finished!',
+    seenBy: (list) => `Seen by: ${list}`,
+    notSeenYet: 'Not seen yet'
   }
 };
 
@@ -542,6 +547,9 @@ export default function ChaChokroPage() {
   const [inputText, setInputText] = useState('');
   const [replyTo, setReplyTo] = useState(null);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
+  const [expandedSeenMsgId, setExpandedSeenMsgId] = useState(null);
+  const [expandedReactionKey, setExpandedReactionKey] = useState(null);
+  const [isPageVisible, setIsPageVisible] = useState(true);
 
   // মেনু ও ড্রয়ার স্টেট
   const [showActionDrawer, setShowActionDrawer] = useState(false);
@@ -939,6 +947,20 @@ export default function ChaChokroPage() {
       );
     });
 
+    socket.on('messages_seen_update', ({ messageIds, seat }) => {
+      if (!Array.isArray(messageIds) || messageIds.length === 0 || !seat) return;
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.type !== 'chat' || !messageIds.includes(msg.id) || msg.seat === seat) {
+            return msg;
+          }
+          const prevSeen = Array.isArray(msg.seenBy) ? msg.seenBy : [];
+          if (prevSeen.includes(seat)) return msg;
+          return { ...msg, seenBy: [...prevSeen, seat] };
+        })
+      );
+    });
+
     socket.on('disconnect', () => {
       setConnected(false);
     });
@@ -965,8 +987,10 @@ export default function ChaChokroPage() {
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        setIsPageVisible(false);
         if (hasJoined) touchSessionActivity();
       } else {
+        setIsPageVisible(true);
         setUnreadCount(0);
         if (hasJoined) touchSessionActivity();
       }
@@ -981,6 +1005,16 @@ export default function ChaChokroPage() {
       window.removeEventListener('pagehide', handlePageHide);
     };
   }, [hasJoined]);
+
+  useEffect(() => {
+    if (!hasJoined || !connected || !me?.seat || !isPageVisible || !socketRef.current) return;
+    const unseenIds = messages
+      .filter((m) => m.type === 'chat' && m.seat !== me.seat && !(m.seenBy || []).includes(me.seat))
+      .map((m) => m.id);
+    if (unseenIds.length > 0) {
+      socketRef.current.emit('mark_seen', { messageIds: unseenIds });
+    }
+  }, [messages, hasJoined, connected, me?.seat, isPageVisible]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -1043,10 +1077,15 @@ export default function ChaChokroPage() {
     setSwipeOffset(0);
   };
 
-  const handleMessageClick = (e, msg, isMenuOpen) => {
+  const handleMessageClick = (e, msg, isMenuOpen, isMe) => {
     e.stopPropagation();
     const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
-    if (!isDesktop) return;
+    if (!isDesktop) {
+      if (isMe) {
+        setExpandedSeenMsgId((prev) => (prev === msg.id ? null : msg.id));
+      }
+      return;
+    }
 
     if (clickTimerRef.current) {
       clearTimeout(clickTimerRef.current);
@@ -1880,6 +1919,12 @@ export default function ChaChokroPage() {
             const isMenuOpen = activeMsgMenu === msg.id;
             const reactionsEntries = Object.entries(msg.reactions || {});
             const isBeingSwiped = swipingMsgId === msg.id;
+            const seenByList = Array.isArray(msg.seenBy) ? msg.seenBy : [];
+            const isSeenExpanded = isMe && expandedSeenMsgId === msg.id;
+            const seenText =
+              seenByList.length > 0
+                ? copy.seenBy(seenByList.map((s) => copy.guest(s)).join(', '))
+                : copy.notSeenYet;
 
             return (
               <div
@@ -1932,14 +1977,14 @@ export default function ChaChokroPage() {
                 )}
 
                 <div
-                  onClick={(e) => handleMessageClick(e, msg, isMenuOpen)}
+                  onClick={(e) => handleMessageClick(e, msg, isMenuOpen, isMe)}
                   style={{
                     transform: isBeingSwiped ? `translateX(${swipeOffset}px)` : 'translateX(0px)',
                     transition: isBeingSwiped ? 'none' : 'transform 0.18s ease-out'
                   }}
-                  className={`max-w-[82%] cursor-pointer px-3.5 py-2 text-[14.5px] leading-relaxed select-none ${
+                  className={`max-w-[82%] cursor-pointer px-3.5 py-2 text-[14.5px] leading-relaxed select-none transition ${
                     isMe
-                      ? `rounded-2xl rounded-br-sm ${t.bubbleMe}`
+                      ? `rounded-2xl rounded-br-sm ${t.bubbleMe} ${isSeenExpanded ? 'brightness-90 ring-1 ring-[#d98b3c]/35' : ''}`
                       : `rounded-2xl rounded-bl-sm ${t.bubbleOther}`
                   }`}
                 >
@@ -1964,30 +2009,78 @@ export default function ChaChokroPage() {
 
                   <p className="whitespace-pre-wrap break-words">{msg.text}</p>
 
-                  <div className="mt-0.5 flex items-center justify-end">
+                  <div className="mt-0.5 flex items-center justify-end gap-1">
                     <span className={`text-[10px] ${t.muted}`}>{msg.time}</span>
+                    {isMe && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedSeenMsgId((prev) => (prev === msg.id ? null : msg.id));
+                        }}
+                        title={seenText}
+                        className={`text-[10.5px] leading-none transition ${
+                          seenByList.length > 0
+                            ? 'text-[#38bdf8] opacity-100'
+                            : `${t.muted} opacity-55`
+                        }`}
+                        aria-label={seenText}
+                      >
+                        ✓✓
+                      </button>
+                    )}
                   </div>
                 </div>
 
+                {isSeenExpanded && (
+                  <div className={`mt-1 px-1 text-right text-[10.5px] ${t.muted}`}>
+                    {seenText}
+                  </div>
+                )}
+
                 {reactionsEntries.length > 0 && (
-                  <div className={`mt-1 flex flex-wrap gap-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
-                    {reactionsEntries.map(([emoji, seatsList]) => (
-                      <button
-                        key={emoji}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleReaction(msg.id, emoji);
-                        }}
-                        className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition ${
-                          me && seatsList.includes(me.seat)
-                            ? 'bg-[#2a1f16] text-[#e5a663] ring-1 ring-[#d98b3c]/40'
-                            : t.sysChip
-                        }`}
-                      >
-                        <span>{emoji}</span>
-                        <span className="font-semibold">{seatsList.length}</span>
-                      </button>
-                    ))}
+                  <div className={`mt-1 flex flex-col gap-1 ${isMe ? 'items-end' : 'items-start'}`}>
+                    <div className={`flex flex-wrap gap-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
+                      {reactionsEntries.map(([emoji, seatsList]) => {
+                        const rKey = `${msg.id}-${emoji}`;
+                        const namesText = seatsList
+                          .map((s) => (me && s === me.seat ? copy.you : copy.guest(s)))
+                          .join(', ');
+
+                        return (
+                          <button
+                            key={emoji}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedReactionKey((prev) => (prev === rKey ? null : rKey));
+                            }}
+                            title={`${emoji} ${namesText}`}
+                            className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition ${
+                              me && seatsList.includes(me.seat)
+                                ? 'bg-[#2a1f16] text-[#e5a663] ring-1 ring-[#d98b3c]/40'
+                                : t.sysChip
+                            }`}
+                          >
+                            <span>{emoji}</span>
+                            <span className="font-semibold">{seatsList.length}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {expandedReactionKey && expandedReactionKey.startsWith(`${msg.id}-`) && (() => {
+                      const activeEmoji = expandedReactionKey.slice(`${msg.id}-`.length);
+                      const seatsList = msg.reactions?.[activeEmoji] || [];
+                      if (seatsList.length === 0) return null;
+                      const namesText = seatsList
+                        .map((s) => (me && s === me.seat ? copy.you : copy.guest(s)))
+                        .join(', ');
+                      return (
+                        <div className={`rounded-full px-2.5 py-0.5 text-[10.5px] ${t.sysChip}`}>
+                          {activeEmoji} {namesText}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
