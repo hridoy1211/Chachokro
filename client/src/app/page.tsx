@@ -62,7 +62,10 @@ const UI_TEXT = {
     notifTea: '☕ তোমার চা শেষ! রিফিল করো।',
     notifMsg: 'নতুন মেসেজ এসেছে।',
     tabMsg: (n) => `${n} নতুন মেসেজ`,
-    tabTea: '☕ চা শেষ!'
+    tabTea: '☕ চা শেষ!',
+    sysOtherJoin: (seat, tea) => `অতিথি ${seat} টেবিলে বসেছেন (${tea})`,
+    sysOtherRefill: (seat, tea) => `অতিথি ${seat} এক কাপ ${tea} রিফিল করলেন ☕`,
+    sysOtherLeave: (seat) => `অতিথি ${seat} টেবিল থেকে উঠে গেছেন`
   },
   en: {
     noLogin: 'No login or profile needed.',
@@ -110,7 +113,10 @@ const UI_TEXT = {
     notifTea: '☕ Your tea is finished! Refill now.',
     notifMsg: 'New message received.',
     tabMsg: (n) => `${n} new message`,
-    tabTea: '☕ Tea finished!'
+    tabTea: '☕ Tea finished!',
+    sysOtherJoin: (seat, tea) => `Guest ${seat} joined the table (${tea})`,
+    sysOtherRefill: (seat, tea) => `Guest ${seat} refilled a cup of ${tea} ☕`,
+    sysOtherLeave: (seat) => `Guest ${seat} left the table`
   }
 };
 
@@ -1471,17 +1477,22 @@ export default function ChaChokroPage() {
 
           {messages.map((msg) => {
             if (msg.type === 'system') {
-              if (msg.action === 'leave' && me && msg.seat === me.seat) {
+              const isMeSys = me && msg.seat === me.seat;
+              if (msg.action === 'leave' && isMeSys) {
                 return null;
               }
 
               let displayText = msg.text;
-              if (me && msg.seat === me.seat) {
-                if (msg.action === 'join') {
-                  displayText = copy.sysJoin(msg.tea || me.tea);
-                } else if (msg.action === 'refill') {
-                  displayText = copy.sysRefill(msg.tea || me.tea);
-                }
+              if (msg.action === 'join') {
+                displayText = isMeSys
+                  ? copy.sysJoin(msg.tea || me.tea)
+                  : copy.sysOtherJoin(msg.seat, msg.tea || '');
+              } else if (msg.action === 'refill') {
+                displayText = isMeSys
+                  ? copy.sysRefill(msg.tea || me.tea)
+                  : copy.sysOtherRefill(msg.seat, msg.tea || '');
+              } else if (msg.action === 'leave') {
+                displayText = copy.sysOtherLeave(msg.seat);
               }
 
               return (

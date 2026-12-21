@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Hind_Siliguri } from "next/font/google";
 import "./globals.css";
 
@@ -9,10 +9,22 @@ const hindSiliguri = Hind_Siliguri({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#110d0a",
+};
+
 export const metadata: Metadata = {
   title: "চা চক্র — Cha Chokro",
   description:
-    "চায়ে চুমুক, অচেনা মন, জমুক আড্ডা সারাক্ষণ। কোনো লগইন বা প্রোফাইল নেই।",
+    "চায়ে চুমুক, অচেনা মন, জমুক আড্ডা সারাক্ষণ। কোনো লগইন বা প্রোফাইল নেই।",
+  openGraph: {
+    title: "চা চক্র — Cha Chokro",
+    description:
+      "চায়ে চুমুক, অচেনা মন, জমুক আড্ডা সারাক্ষণ। কোনো লগইন বা প্রোফাইল নেই।",
+    type: "website",
+    locale: "bn_BD",
+    siteName: "চা চক্র",
+  },
 };
 
 export default function RootLayout({

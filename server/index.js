@@ -7,9 +7,14 @@ const app = express();
 app.use(cors());
 
 const server = http.createServer(app);
+const ALLOWED_ORIGINS = [
+  'https://chokro.vercel.app',
+  'http://localhost:3000'
+];
+
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: ALLOWED_ORIGINS,
     methods: ['GET', 'POST']
   },
   pingInterval: 10000,
