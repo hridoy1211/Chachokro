@@ -51,7 +51,7 @@ const UI_TEXT = {
     endChat: 'আড্ডা শেষ',
     theme: 'থিম',
     language: 'ভাষা',
-    themeLabels: { system: 'সিস্টেম', light: 'হালকা', dark: 'ডার্ক' },
+    themeLabels: { system: 'সিস্টেম', light: 'লাইট', dark: 'ডার্ক' },
     empty: 'খালি',
     you: 'তুমি',
     guest: (s) => `অতিথি ${s}`,
