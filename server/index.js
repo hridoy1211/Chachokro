@@ -504,6 +504,26 @@ io.on('connection', (socket) => {
     });
   });
 
+  socket.on('order_snack', ({ snack }) => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+
+    const cleanSnack = normalizeSnack(snack);
+    if (!cleanSnack) return;
+
+    user.snack = cleanSnack;
+    io.to(currentTableId).emit('members_updated', { members: serializeMembers(members) });
+    io.to(currentTableId).emit('system_message', {
+      id: `sys_${Date.now()}_${Math.random()}`,
+      action: 'snack',
+      seat: user.seat,
+      snack: cleanSnack,
+      text: `অতিথি ${user.seat} সাথে ${cleanSnack} নিলেন`
+    });
+  });
+
   socket.on('leave_table', () => leaveTableExplicitly());
 
   socket.on('disconnect', () => {

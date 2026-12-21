@@ -45,6 +45,9 @@ const UI_TEXT = {
     drawerTopic: 'আড্ডার টপিক',
     drawerPoll: 'লাইভ পোল',
     drawerRefill: 'চা রিফিল ও টা',
+    drawerSnackOnly: 'টা অর্ডার করুন',
+    snackOnlyTitle: 'সাথে কী নেবে?',
+    teaStillHotNote: 'চা শেষ হলে নতুন করে রিফিল করতে পারবে।',
     refillTitle: 'আরেক কাপ চা নেবে?',
     confirmRefill: 'অর্ডার দাও',
     connecting: 'সার্ভারের সাথে সংযুক্ত হচ্ছে...',
@@ -83,6 +86,7 @@ const UI_TEXT = {
       snack
         ? `তুমি এক কাপ ${tea} ও সাথে ${snack} রিফিল করেছো ☕`
         : `তুমি এক কাপ ${tea} রিফিল করেছো ☕`,
+    sysSnack: (snack) => `তুমি সাথে ${snack} নিয়েছো`,
     sysOtherJoin: (seat, tea, snack) =>
       snack
         ? `অতিথি ${seat} টেবিলে বসেছেন (${tea} ও ${snack})`
@@ -91,6 +95,7 @@ const UI_TEXT = {
       snack
         ? `অতিথি ${seat} এক কাপ ${tea} ও সাথে ${snack} রিফিল করলেন ☕`
         : `অতিথি ${seat} এক কাপ ${tea} রিফিল করলেন ☕`,
+    sysOtherSnack: (seat, snack) => `অতিথি ${seat} সাথে ${snack} নিলেন`,
     sysOtherLeave: (seat) => `অতিথি ${seat} টেবিল থেকে উঠে গেছেন`,
     notifTea: '☕ তোমার চা শেষ! রিফিল করো।',
     notifMsg: 'নতুন মেসেজ এসেছে।',
@@ -122,6 +127,9 @@ const UI_TEXT = {
     drawerTopic: 'Icebreaker Topic',
     drawerPoll: 'Live Poll',
     drawerRefill: 'Refill Tea & Snack',
+    drawerSnackOnly: 'Order Snack',
+    snackOnlyTitle: 'Want a snack?',
+    teaStillHotNote: 'You can refill tea once your cup is empty.',
     refillTitle: 'Another cup of tea?',
     confirmRefill: 'Order Now',
     connecting: 'Connecting to server...',
@@ -160,6 +168,7 @@ const UI_TEXT = {
       snack
         ? `You refilled ${tea} with ${snack} ☕`
         : `You refilled a cup of ${tea} ☕`,
+    sysSnack: (snack) => `You ordered ${snack} on the side`,
     sysOtherJoin: (seat, tea, snack) =>
       snack
         ? `Guest ${seat} joined the table (${tea} & ${snack})`
@@ -168,6 +177,7 @@ const UI_TEXT = {
       snack
         ? `Guest ${seat} refilled ${tea} with ${snack} ☕`
         : `Guest ${seat} refilled a cup of ${tea} ☕`,
+    sysOtherSnack: (seat, snack) => `Guest ${seat} ordered ${snack} on the side`,
     sysOtherLeave: (seat) => `Guest ${seat} left the table`,
     notifTea: '☕ Your tea is finished! Refill now.',
     notifMsg: 'New message received.',
@@ -499,7 +509,7 @@ export default function ChaChokroPage() {
   const [selectedTea, setSelectedTea] = useState('দুধ চা');
   const [selectedSnack, setSelectedSnack] = useState(null); // null = আর কিছু না মামা
 
-  // রিফিল ড্রয়ারের অস্থায়ী সিলেকশন
+  // রিফিল ড্রয়ারের অস্থায়ী সিলেকশন
   const [refillTea, setRefillTea] = useState('দুধ চা');
   const [refillSnack, setRefillSnack] = useState(null);
 
@@ -515,7 +525,7 @@ export default function ChaChokroPage() {
   const [replyTo, setReplyTo] = useState(null);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
 
-  // মেনু ও ড্রয়ার স্টেট
+  // মেনু ও ড্রয়ার স্টেট
   const [showActionDrawer, setShowActionDrawer] = useState(false);
   const [drawerView, setDrawerView] = useState('menu'); // 'menu' | 'refill'
   const [showNextModal, setShowNextModal] = useState(false);
@@ -994,10 +1004,11 @@ export default function ChaChokroPage() {
     }
 
     clearSession();
-    const freshStats = createInitialStats(selectedTea, selectedSnack, Date.now());
+    const freshStats = createInitialStats(selectedTea, null, Date.now());
     setSessionStats(freshStats);
     saveStats(freshStats);
 
+    setSelectedSnack(null);
     setHasJoined(true);
     setHasSentFirstMsg(false);
     setTeaFinished(false);
@@ -1008,7 +1019,7 @@ export default function ChaChokroPage() {
     startTeaTimer(TEA_DURATION_MS);
 
     if (socketRef.current) {
-      socketRef.current.emit('join_table', { tea: selectedTea, snack: selectedSnack });
+      socketRef.current.emit('join_table', { tea: selectedTea, snack: null });
     }
   };
 
@@ -1216,6 +1227,30 @@ export default function ChaChokroPage() {
     startTeaTimer(TEA_DURATION_MS);
   };
 
+  const handleOrderSnack = (snackName) => {
+    if (!socketRef.current) return;
+    const cleanSnack = snackName && snackName !== NO_SNACK_LABEL ? snackName : null;
+    if (!cleanSnack) return;
+
+    socketRef.current.emit('order_snack', { snack: cleanSnack });
+    setMe((prev) => (prev ? { ...prev, snack: cleanSnack } : prev));
+    setSelectedSnack(cleanSnack);
+
+    const saved = getSavedSession();
+    if (saved) saveSession({ ...saved, snack: cleanSnack });
+
+    setSessionStats((prev) => {
+      const nextSnacks = { ...(prev.snacks || {}) };
+      nextSnacks[cleanSnack] = (nextSnacks[cleanSnack] || 0) + 1;
+      const updated = { ...prev, snacks: nextSnacks };
+      saveStats(updated);
+      return updated;
+    });
+
+    setShowActionDrawer(false);
+    setDrawerView('menu');
+  };
+
   const seats = [1, 2, 3, 4].map((seatNum) =>
     members.find((m) => m.seat === seatNum) || null
   );
@@ -1224,9 +1259,6 @@ export default function ChaChokroPage() {
   const activeUnstableSeats = unstableSeats.filter((s) => members.some((m) => m.seat === s));
 
   // রসিদের (Exit Receipt) হিসাব
-  const receiptTeaList = Object.entries(sessionStats.teas || {})
-    .map(([name, count]) => `${fmtNum(count)} ${name}`)
-    .join(', ');
   const receiptSnackList = Object.entries(sessionStats.snacks || {})
     .map(([name, count]) => `${fmtNum(count)} ${name}`)
     .join(', ');
@@ -1336,7 +1368,7 @@ export default function ChaChokroPage() {
             </button>
 
             {/* চা সিলেকশন */}
-            <div className="w-full grid grid-cols-4 gap-1.5 mb-4">
+            <div className="w-full grid grid-cols-4 gap-1.5 mb-5">
               {TEA_OPTIONS.map((tea) => {
                 const isActive = selectedTea === tea;
                 return (
@@ -1353,41 +1385,6 @@ export default function ChaChokroPage() {
                   </button>
                 );
               })}
-            </div>
-
-            {/* চায়ের সাথে টা (অপশনাল) */}
-            <div className="w-full mb-5">
-              <p className={`text-[11px] mb-2 ${t.muted}`}>
-                {copy.snackPrompt}
-              </p>
-              <div className="grid grid-cols-4 gap-1.5 mb-1.5">
-                {SNACK_OPTIONS.map((snack) => {
-                  const isActive = selectedSnack === snack;
-                  return (
-                    <button
-                      key={snack}
-                      onClick={() => setSelectedSnack(snack)}
-                      className={`py-1.5 px-1 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
-                        isActive
-                          ? 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/70'
-                          : `${t.inputBg} ${t.muted} border border-current/10`
-                      }`}
-                    >
-                      {snack}
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                onClick={() => setSelectedSnack(null)}
-                className={`py-1.5 px-4 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
-                  selectedSnack === null
-                    ? 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/60'
-                    : `${t.inputBg} ${t.muted} border border-current/10`
-                }`}
-              >
-                {copy.noSnack}
-              </button>
             </div>
 
             <div className={`w-full pt-4 border-t border-current/10 flex items-center justify-center gap-3 text-[11px] ${t.muted}`}>
@@ -1506,8 +1503,10 @@ export default function ChaChokroPage() {
                     setShowThemeSubmenu(false);
                     setShowLangSubmenu(false);
                     setReceiptDurationMin(
-                    sessionStats.startedAt
-                    ? Math.max(1, Math.round((Date.now() - sessionStats.startedAt) / 60000)): 1);
+                      sessionStats.startedAt
+                        ? Math.max(1, Math.round((Date.now() - sessionStats.startedAt) / 60000))
+                        : 1
+                    );
                     setShowEndChatModal(true);
                   }}
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#e07a5f] transition hover:bg-[#e07a5f]/15"
@@ -1717,6 +1716,10 @@ export default function ChaChokroPage() {
                 displayText = isMeSys
                   ? copy.sysRefill(msg.tea || me.tea, msg.snack)
                   : copy.sysOtherRefill(msg.seat, msg.tea || '', msg.snack);
+              } else if (msg.action === 'snack') {
+                displayText = isMeSys
+                  ? copy.sysSnack(msg.snack)
+                  : copy.sysOtherSnack(msg.seat, msg.snack);
               } else if (msg.action === 'leave') {
                 displayText = copy.sysOtherLeave(msg.seat);
               }
@@ -1957,7 +1960,7 @@ export default function ChaChokroPage() {
           </div>
         )}
 
-        {/* + বাটন ড্রয়ার (ভুল টাচ এড়ানোর জন্য বড় ও ফাঁকা পিল বাটন) */}
+        {/* + বাটন ড্রয়ার (ভুল টাচ এড়ানোর জন্য বড় ও ফাঁকা পিল বাটন) */}
         {showActionDrawer && (
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1997,13 +2000,15 @@ export default function ChaChokroPage() {
                   }`}
                 >
                   <MiniCupIcon className="h-4 w-4" />
-                  <span>{copy.drawerRefill}</span>
+                  <span>{teaFinished ? copy.drawerRefill : copy.drawerSnackOnly}</span>
                 </button>
               </div>
             ) : (
               <div>
                 <div className="mb-2.5 flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#d98b3c]">{copy.refillTitle}</span>
+                  <span className="text-xs font-bold text-[#d98b3c]">
+                    {teaFinished ? copy.refillTitle : copy.snackOnlyTitle}
+                  </span>
                   <button
                     type="button"
                     onPointerDown={(e) => e.preventDefault()}
@@ -2017,25 +2022,31 @@ export default function ChaChokroPage() {
                   </button>
                 </div>
 
-                <div className="mb-2.5 grid grid-cols-4 gap-1.5">
-                  {TEA_OPTIONS.map((teaName) => (
-                    <button
-                      key={teaName}
-                      type="button"
-                      onPointerDown={(e) => e.preventDefault()}
-                      onClick={() => setRefillTea(teaName)}
-                      className={`rounded-full py-2 text-[11px] font-medium transition ${
-                        refillTea === teaName
-                          ? 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/70'
-                          : `${t.inputBg} ${t.muted} border border-current/10`
-                      }`}
-                    >
-                      {teaName}
-                    </button>
-                  ))}
-                </div>
+                {teaFinished ? (
+                  <div className="mb-2.5 grid grid-cols-4 gap-1.5">
+                    {TEA_OPTIONS.map((teaName) => (
+                      <button
+                        key={teaName}
+                        type="button"
+                        onPointerDown={(e) => e.preventDefault()}
+                        onClick={() => setRefillTea(teaName)}
+                        className={`rounded-full py-2 text-[11px] font-medium transition ${
+                          refillTea === teaName
+                            ? 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/70'
+                            : `${t.inputBg} ${t.muted} border border-current/10`
+                        }`}
+                      >
+                        {teaName}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className={`mb-2 text-[10.5px] ${t.muted}`}>{copy.teaStillHotNote}</p>
+                )}
 
-                <p className={`mb-1.5 text-[10.5px] ${t.muted}`}>{copy.snackPrompt}</p>
+                {teaFinished && (
+                  <p className={`mb-1.5 text-[10.5px] ${t.muted}`}>{copy.snackPrompt}</p>
+                )}
                 <div className="mb-1.5 grid grid-cols-4 gap-1.5">
                   {SNACK_OPTIONS.map((snack) => (
                     <button
@@ -2055,23 +2066,30 @@ export default function ChaChokroPage() {
                 </div>
 
                 <div className="mt-2 flex items-center gap-2">
+                  {teaFinished && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={() => setRefillSnack(null)}
+                      className={`flex-1 rounded-full py-2 text-[11px] font-medium transition ${
+                        refillSnack === null
+                          ? 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/60'
+                          : `${t.inputBg} ${t.muted} border border-current/10`
+                      }`}
+                    >
+                      {copy.noSnack}
+                    </button>
+                  )}
                   <button
                     type="button"
+                    disabled={!teaFinished && !refillSnack}
                     onPointerDown={(e) => e.preventDefault()}
-                    onClick={() => setRefillSnack(null)}
-                    className={`flex-1 rounded-full py-2 text-[11px] font-medium transition ${
-                      refillSnack === null
-                        ? 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/60'
-                        : `${t.inputBg} ${t.muted} border border-current/10`
-                    }`}
-                  >
-                    {copy.noSnack}
-                  </button>
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.preventDefault()}
-                    onClick={() => handleRefillTea(refillTea, refillSnack)}
-                    className="rounded-full bg-[#d98b3c] px-4 py-2 text-[11.5px] font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
+                    onClick={() =>
+                      teaFinished
+                        ? handleRefillTea(refillTea, refillSnack)
+                        : handleOrderSnack(refillSnack)
+                    }
+                    className={`${teaFinished ? '' : 'w-full'} rounded-full bg-[#d98b3c] px-4 py-2 text-[11.5px] font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95 disabled:opacity-35`}
                   >
                     {copy.confirmRefill}
                   </button>
@@ -2199,15 +2217,10 @@ export default function ChaChokroPage() {
                 <span className={t.muted}>{copy.receiptTime}</span>
                 <span className="font-semibold">{copy.receiptMin(fmtNum(receiptDurationMin))}</span>
               </div>
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <span className={t.muted}>{copy.receiptTea}</span>
-                <span className="text-right font-semibold">
+                <span className="font-semibold">
                   {copy.receiptCups(fmtNum(sessionStats.cups || 1))}
-                  {receiptTeaList && (
-                    <span className={`block text-[10.5px] font-normal ${t.muted}`}>
-                      ({receiptTeaList})
-                    </span>
-                  )}
                 </span>
               </div>
               <div className="flex items-start justify-between gap-2">
