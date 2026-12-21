@@ -207,6 +207,27 @@ const UI_TEXT = {
   }
 };
 
+const SEAT_COLORS = {
+  system: {
+    1: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70' }, // তুমি
+    2: { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60' },  // অতিথি ১ (সেজ গ্রিন)
+    3: { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65' },  // অতিথি ২ (ডাস্টি ব্লু)
+    4: { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65' }   // অতিথি ৩ (টেরাকোটা)
+  },
+  dark: {
+    1: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70' },
+    2: { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60' },
+    3: { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65' },
+    4: { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65' }
+  },
+  light: {
+    1: { text: 'text-[#b86b24]', border: 'border-[#d98b3c]/80' },
+    2: { text: 'text-[#3d7a5e]', border: 'border-[#3d7a5e]/70' },
+    3: { text: 'text-[#3f6991]', border: 'border-[#3f6991]/70' },
+    4: { text: 'text-[#a34f44]', border: 'border-[#a34f44]/70' }
+  }
+};
+
 const THEMES = {
   system: {
     pageBg: 'bg-[#0e0a08] text-[#f3ebe1]',
@@ -1781,8 +1802,10 @@ export default function ChaChokroPage() {
                   <div
                     className={`relative flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition ${
                       isMe
-                        ? 'bg-[#2a1f16] text-[#e5a663] ring-1 ring-[#d98b3c]/70'
-                        : `${t.inputBg} border border-current/15 ${user.online === false ? 'opacity-45' : ''}`
+                        ? `bg-[#2a1f16] ${SEAT_COLORS[theme]?.[1]?.text} ${SEAT_COLORS[theme]?.[1]?.border} border`
+                        : `${t.inputBg} ${SEAT_COLORS[theme]?.[seatNum]?.text} ${SEAT_COLORS[theme]?.[seatNum]?.border} border ${
+                            user.online === false ? 'opacity-45' : ''
+                          }`
                     }`}
                   >
                     {isMe ? copy.you : seatNum}
@@ -2003,7 +2026,7 @@ export default function ChaChokroPage() {
                   }`}
                 >
                   {!isMe && (
-                    <div className="mb-1 text-[11px] font-medium text-[#d98b3c]">
+                    <div className={`mb-1 text-[11px] font-semibold ${SEAT_COLORS[theme]?.[msg.seat]?.text || 'text-[#d98b3c]'}`}>
                       {copy.guest(msg.seat)}
                     </div>
                   )}
