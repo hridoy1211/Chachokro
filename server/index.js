@@ -8,7 +8,7 @@ app.use(cors());
 
 const server = http.createServer(app);
 const ALLOWED_ORIGINS = [
-  'https://chokro.vercel.app',
+  'https://chachokro.vercel.app',
   'http://localhost:3000'
 ];
 
