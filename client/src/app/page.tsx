@@ -17,7 +17,8 @@ const STATS_KEY = 'chachokro_stats';
 const THEME_KEY = 'chachokro_theme';
 const MUTE_KEY = 'chachokro_muted';
 const LANG_KEY = 'chachokro_lang';
-const CLIENT_ID_KEY = 'chachokro_client_id';
+const LAST_ACTIVE_KEY = 'chachokro_last_active';
+const SESSION_TTL_MS = 4 * 60 * 1000; // ৪ মিনিট বাইরে থাকলে সেশন এক্সপায়ার হবে
 const TEA_DURATION_MS = 10 * 60 * 1000; // ১০ মিনিট
 
 const getOrCreateClientId = () => {
@@ -621,15 +622,36 @@ export default function ChaChokroPage() {
     });
   };
 
+ const touchSessionActivity = () => {
+    try {
+      localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
+    } catch (e) {}
+  };
+
+  const isSessionExpired = () => {
+    try {
+      const last = Number(localStorage.getItem(LAST_ACTIVE_KEY) || 0);
+      if (!last) return false;
+      return Date.now() - last > SESSION_TTL_MS;
+    } catch (e) {
+      return false;
+    }
+  };
+
   const saveSession = (data) => {
     try {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(data));
+      localStorage.setItem(SESSION_KEY, JSON.stringify(data));
+      touchSessionActivity();
     } catch (e) {}
   };
 
   const getSavedSession = () => {
     try {
-      const raw = sessionStorage.getItem(SESSION_KEY);
+      if (isSessionExpired()) {
+        clearSession();
+        return null;
+      }
+      const raw = localStorage.getItem(SESSION_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (e) {
       return null;
@@ -638,13 +660,13 @@ export default function ChaChokroPage() {
 
   const saveTeaState = (state) => {
     try {
-      sessionStorage.setItem(TEA_STATE_KEY, JSON.stringify(state));
+      localStorage.setItem(TEA_STATE_KEY, JSON.stringify(state));
     } catch (e) {}
   };
 
   const getSavedTeaState = () => {
     try {
-      const raw = sessionStorage.getItem(TEA_STATE_KEY);
+      const raw = localStorage.getItem(TEA_STATE_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (e) {
       return null;
@@ -653,13 +675,13 @@ export default function ChaChokroPage() {
 
   const saveStats = (stats) => {
     try {
-      sessionStorage.setItem(STATS_KEY, JSON.stringify(stats));
+      localStorage.setItem(STATS_KEY, JSON.stringify(stats));
     } catch (e) {}
   };
 
   const getSavedStats = () => {
     try {
-      const raw = sessionStorage.getItem(STATS_KEY);
+      const raw = localStorage.getItem(STATS_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (e) {
       return null;
@@ -717,10 +739,11 @@ export default function ChaChokroPage() {
   const clearSession = () => {
     if (teaTimerRef.current) clearTimeout(teaTimerRef.current);
     try {
-      sessionStorage.removeItem(SESSION_KEY);
-      sessionStorage.removeItem(MESSAGES_KEY);
-      sessionStorage.removeItem(TEA_STATE_KEY);
-      sessionStorage.removeItem(STATS_KEY);
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(MESSAGES_KEY);
+      localStorage.removeItem(TEA_STATE_KEY);
+      localStorage.removeItem(STATS_KEY);
+      localStorage.removeItem(LAST_ACTIVE_KEY);
     } catch (e) {}
   };
 
@@ -767,7 +790,7 @@ export default function ChaChokroPage() {
       }
 
       try {
-        const savedMsgs = sessionStorage.getItem(MESSAGES_KEY);
+        const savedMsgs = localStorage.getItem(MESSAGES_KEY);
         if (savedMsgs) {
           const parsed = JSON.parse(savedMsgs);
           setMessages(parsed);
@@ -934,19 +957,30 @@ export default function ChaChokroPage() {
   useEffect(() => {
     if (!hasJoined || messages.length === 0) return;
     try {
-      sessionStorage.setItem(MESSAGES_KEY, JSON.stringify(messages));
+      localStorage.setItem(MESSAGES_KEY, JSON.stringify(messages));
+      touchSessionActivity();
     } catch (e) {}
   }, [messages, hasJoined]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (!document.hidden) {
+      if (document.hidden) {
+        if (hasJoined) touchSessionActivity();
+      } else {
         setUnreadCount(0);
+        if (hasJoined) touchSessionActivity();
       }
     };
+    const handlePageHide = () => {
+      if (hasJoined) touchSessionActivity();
+    };
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, []);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [hasJoined]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
