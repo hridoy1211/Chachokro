@@ -1380,36 +1380,74 @@ export default function ChaChokroPage() {
     if (!ctx) return;
     ctx.scale(scale, scale);
 
-    ctx.fillStyle = '#18110c';
+    // থিম অনুযায়ী কালার প্যালেট
+    const palette =
+      theme === 'light'
+        ? {
+            bg: '#ffffff',
+            border: 'rgba(217, 139, 60, 0.45)',
+            divider: 'rgba(31, 25, 20, 0.12)',
+            title: '#1f1914',
+            subtitle: '#6a5c4f',
+            label: '#5e5043',
+            value: '#1f1914',
+            accent: '#b86b24',
+            link: '#6a5c4f'
+          }
+        : theme === 'dark'
+          ? {
+              bg: '#121217',
+              border: 'rgba(217, 139, 60, 0.30)',
+              divider: 'rgba(255, 255, 255, 0.10)',
+              title: '#f4f1ed',
+              subtitle: '#9494a0',
+              label: '#b4b4bd',
+              value: '#f4f1ed',
+              accent: '#e5a663',
+              link: '#9494a0'
+            }
+          : {
+              bg: '#1a1410',
+              border: 'rgba(217, 139, 60, 0.35)',
+              divider: 'rgba(217, 139, 60, 0.22)',
+              title: '#f3ebe1',
+              subtitle: '#a39284',
+              label: '#c9b8a9',
+              value: '#f3ebe1',
+              accent: '#e5a663',
+              link: '#c9b8a9'
+            };
+
+    ctx.fillStyle = palette.bg;
     ctx.beginPath();
     ctx.roundRect(0, 0, width, height, 24);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(217, 139, 60, 0.35)';
+    ctx.strokeStyle = palette.border;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.roundRect(12, 12, width - 24, height - 24, 18);
     ctx.stroke();
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#f3ebe1';
+    ctx.fillStyle = palette.title;
     ctx.font = 'bold 28px "Noto Sans Bengali", sans-serif';
     ctx.fillText(lang === 'bn' ? '☕ চা চক্র' : '☕ Cha Chokro', width / 2, 74);
 
-    ctx.fillStyle = '#a39284';
+    ctx.fillStyle = palette.subtitle;
     ctx.font = '15px "Noto Sans Bengali", sans-serif';
     ctx.fillText(copy.receiptSubtitle, width / 2, 102);
 
-    ctx.strokeStyle = 'rgba(217, 139, 60, 0.22)';
+    ctx.strokeStyle = palette.divider;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(36, 128);
     ctx.lineTo(width - 36, 128);
     ctx.stroke();
 
-    const drawRow = (label, value, y, isBold = false, valColor = '#f3ebe1') => {
+    const drawRow = (label, value, y, isBold = false, valColor = palette.value) => {
       ctx.textAlign = 'left';
-      ctx.fillStyle = isBold ? '#f3ebe1' : '#c9b8a9';
+      ctx.fillStyle = isBold ? palette.title : palette.label;
       ctx.font = `${isBold ? 'bold ' : ''}16px "Noto Sans Bengali", sans-serif`;
       ctx.fillText(label, 38, y);
 
@@ -1439,23 +1477,23 @@ export default function ChaChokroPage() {
     drawRow(copy.receiptGuests, copy.receiptPeople(fmtNum(receiptGuestsCount)), y);
 
     y += 34;
-    ctx.strokeStyle = 'rgba(217, 139, 60, 0.22)';
+    ctx.strokeStyle = palette.divider;
     ctx.beginPath();
     ctx.moveTo(36, y);
     ctx.lineTo(width - 36, y);
     ctx.stroke();
 
     y += 38;
-    drawRow(copy.receiptTotalBill, copy.receiptZeroTaka, y, true, '#e5a663');
+    drawRow(copy.receiptTotalBill, copy.receiptZeroTaka, y, true, palette.accent);
 
     y += 50;
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#e5a663';
+    ctx.fillStyle = palette.accent;
     ctx.font = 'italic 16px "Noto Sans Bengali", sans-serif';
     ctx.fillText(copy.receiptQuote, width / 2, y);
 
     y += 34;
-    ctx.fillStyle = '#c9b8a9';
+    ctx.fillStyle = palette.link;
     ctx.font = '14px sans-serif';
     ctx.fillText('chachokro.vercel.app', width / 2, y);
 
@@ -2631,6 +2669,7 @@ export default function ChaChokroPage() {
       )}
 
       {/* আড্ডার হিসাব / রশিদ মোডাল */}
+      {/* আড্ডার হিসাব / রশিদ মোডাল */}
       {showEndChatModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
@@ -2640,28 +2679,30 @@ export default function ChaChokroPage() {
             className="w-full max-w-xs flex flex-col gap-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="rounded-3xl border border-[#d98b3c]/30 bg-[#18110c] px-5 py-6 text-center text-[#f3ebe1] shadow-2xl">
+            <div
+              className={`rounded-3xl border px-5 py-6 text-center shadow-2xl ${t.cardBg}`}
+            >
               <div className="mb-1 flex items-center justify-center gap-2">
                 <TeaCupEmblem className="h-8 w-8" />
                 <h3 className="text-xl font-bold tracking-tight">
                   {lang === 'bn' ? 'চা চক্র' : 'Cha Chokro'}
                 </h3>
               </div>
-              <p className="mb-4 text-xs text-[#a39284]">{copy.receiptSubtitle}</p>
+              <p className={`mb-4 text-xs ${t.muted}`}>{copy.receiptSubtitle}</p>
 
-              <div className="border-t border-[#d98b3c]/20 pt-4 pb-4 space-y-2.5 text-[13px]">
+              <div className="border-t border-current/12 pt-4 pb-4 space-y-2.5 text-[13px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#c9b8a9]">{copy.receiptTime}</span>
+                  <span className={t.muted}>{copy.receiptTime}</span>
                   <span className="font-semibold">{copy.receiptMin(fmtNum(receiptDurationMin))}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#c9b8a9]">{copy.receiptTea}</span>
+                  <span className={t.muted}>{copy.receiptTea}</span>
                   <span className="font-semibold">{copy.receiptCups(fmtNum(sessionStats.cups || 1))}</span>
                 </div>
                 {Object.entries(sessionStats.snacks || {}).length > 0 ? (
                   Object.entries(sessionStats.snacks || {}).map(([name, count]) => (
                     <div key={name} className="flex items-center justify-between gap-2">
-                      <span className="text-[#c9b8a9]">{name}</span>
+                      <span className={t.muted}>{name}</span>
                       <span className="font-semibold">
                         {fmtNum(count)}{lang === 'bn' ? 'টি' : 'x'}
                       </span>
@@ -2669,26 +2710,28 @@ export default function ChaChokroPage() {
                   ))
                 ) : (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#c9b8a9]">{copy.receiptSnack}</span>
+                    <span className={t.muted}>{copy.receiptSnack}</span>
                     <span className="font-semibold">{copy.receiptOnlyTea}</span>
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#c9b8a9]">{copy.receiptGuests}</span>
+                  <span className={t.muted}>{copy.receiptGuests}</span>
                   <span className="font-semibold">{copy.receiptPeople(fmtNum(receiptGuestsCount))}</span>
                 </div>
               </div>
 
-              <div className="border-t border-[#d98b3c]/20 pt-3.5">
+              <div className="border-t border-current/12 pt-3.5">
                 <div className="flex items-center justify-between text-sm font-bold">
                   <span>{copy.receiptTotalBill}</span>
-                  <span className="text-[#e5a663]">{copy.receiptZeroTaka}</span>
+                  <span className={theme === 'light' ? 'text-[#b86b24]' : 'text-[#e5a663]'}>
+                    {copy.receiptZeroTaka}
+                  </span>
                 </div>
 
-                <p className="mt-4 text-[13px] italic text-[#e5a663]">
+                <p className={`mt-4 text-[13px] italic ${theme === 'light' ? 'text-[#b86b24]' : 'text-[#e5a663]'}`}>
                   {copy.receiptQuote}
                 </p>
-                <p className="mt-2 text-[11px] tracking-wide text-[#c9b8a9]">
+                <p className={`mt-2 text-[11px] tracking-wide ${t.muted}`}>
                   chachokro.vercel.app
                 </p>
               </div>
@@ -2707,7 +2750,7 @@ export default function ChaChokroPage() {
                 setShowEndChatModal(false);
                 handleBackToHomeDirect();
               }}
-              className={`w-full rounded-2xl border border-white/10 py-2.5 text-xs font-semibold transition active:scale-[0.98] ${t.modalBg}`}
+              className={`w-full rounded-2xl border border-current/12 py-2.5 text-xs font-semibold transition active:scale-[0.98] ${t.modalBg}`}
             >
               {copy.receiptGoHomeBtn}
             </button>
