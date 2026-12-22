@@ -81,7 +81,7 @@ const UI_TEXT = {
     nextModalDesc: 'বর্তমান আড্ডা ছেড়ে আপনি নতুন অতিথিদের টেবিলে চলে যাবেন।',
     stayBtn: 'না, থাকব',
     confirmNextBtn: 'হ্যাঁ, অন্য টেবিল',
-    receiptTitle: 'চা চক্র — আড্ডার বিল',
+    receiptTitle: 'চা চক্র • আড্ডার বিল',
     receiptTime: 'সময় কাটিয়েছেন',
     receiptMin: (n) => `${n} মিনিট`,
     receiptTea: 'মোট চা',
@@ -165,7 +165,7 @@ const UI_TEXT = {
     nextModalDesc: 'You will leave this chat and join a new group of guests.',
     stayBtn: 'Stay',
     confirmNextBtn: 'Yes, Next',
-    receiptTitle: 'Cha Chokro — Bill',
+    receiptTitle: 'Cha Chokro • Bill',
     receiptTime: 'Time spent',
     receiptMin: (n) => `${n} min`,
     receiptTea: 'Total tea',
@@ -209,23 +209,41 @@ const UI_TEXT = {
 
 const SEAT_COLORS = {
   system: {
-    1: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70' }, // তুমি
-    2: { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60' },  // অতিথি ১ (সেজ গ্রিন)
-    3: { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65' },  // অতিথি ২ (ডাস্টি ব্লু)
-    4: { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65' }   // অতিথি ৩ (টেরাকোটা)
+    me: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70' }, // তুমি
+    guests: [
+      { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60' }, // সেজ গ্রিন
+      { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65' }, // ডাস্টি ব্লু
+      { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65' }  // টেরাকোটা
+    ]
   },
   dark: {
-    1: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70' },
-    2: { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60' },
-    3: { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65' },
-    4: { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65' }
+    me: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70' },
+    guests: [
+      { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60' },
+      { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65' },
+      { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65' }
+    ]
   },
   light: {
-    1: { text: 'text-[#b86b24]', border: 'border-[#d98b3c]/80' },
-    2: { text: 'text-[#3d7a5e]', border: 'border-[#3d7a5e]/70' },
-    3: { text: 'text-[#3f6991]', border: 'border-[#3f6991]/70' },
-    4: { text: 'text-[#a34f44]', border: 'border-[#a34f44]/70' }
+    me: { text: 'text-[#b86b24]', border: 'border-[#d98b3c]/80' },
+    guests: [
+      { text: 'text-[#3d7a5e]', border: 'border-[#3d7a5e]/70' },
+      { text: 'text-[#3f6991]', border: 'border-[#3f6991]/70' },
+      { text: 'text-[#a34f44]', border: 'border-[#a34f44]/70' }
+    ]
   }
+};
+
+const getSeatColor = (theme, seatNum, mySeat) => {
+  const palette = SEAT_COLORS[theme] || SEAT_COLORS.system;
+  if (mySeat && seatNum === mySeat) return palette.me;
+
+  const otherSeats = [1, 2, 3, 4].filter((s) => s !== mySeat);
+  const idx = otherSeats.indexOf(seatNum);
+  if (idx >= 0 && palette.guests[idx]) {
+    return palette.guests[idx];
+  }
+  return palette.guests[(seatNum - 1) % palette.guests.length];
 };
 
 const THEMES = {
@@ -1802,8 +1820,8 @@ export default function ChaChokroPage() {
                   <div
                     className={`relative flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition ${
                       isMe
-                        ? `bg-[#2a1f16] ${SEAT_COLORS[theme]?.[1]?.text} ${SEAT_COLORS[theme]?.[1]?.border} border`
-                        : `${t.inputBg} ${SEAT_COLORS[theme]?.[seatNum]?.text} ${SEAT_COLORS[theme]?.[seatNum]?.border} border ${
+                        ? `bg-[#2a1f16] ${getSeatColor(theme, seatNum, me?.seat).text} ${getSeatColor(theme, seatNum, me?.seat).border} border`
+                        : `${t.inputBg} ${getSeatColor(theme, seatNum, me?.seat).text} ${getSeatColor(theme, seatNum, me?.seat).border} border ${
                             user.online === false ? 'opacity-45' : ''
                           }`
                     }`}
@@ -2026,7 +2044,7 @@ export default function ChaChokroPage() {
                   }`}
                 >
                   {!isMe && (
-                    <div className={`mb-1 text-[11px] font-semibold ${SEAT_COLORS[theme]?.[msg.seat]?.text || 'text-[#d98b3c]'}`}>
+                    <div className={`mb-1 text-[11px] font-semibold ${getSeatColor(theme, msg.seat, me?.seat).text}`}>
                       {copy.guest(msg.seat)}
                     </div>
                   )}
