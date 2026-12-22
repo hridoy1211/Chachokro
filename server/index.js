@@ -3,6 +3,14 @@ const http = require('http');
 const { Server } = require('socket.io');
 const cors = require('cors');
 
+const {
+  ANYTIME_TOPICS,
+  MORNING_TOPICS,
+  AFTERNOON_TOPICS,
+  NIGHT_TOPICS,
+  POLL_TOPICS
+} = require('./topics');
+
 const app = express();
 app.use(cors());
 
@@ -181,97 +189,6 @@ function containsRestrictedContact(rawText = '') {
   return null;
 }
 
-const ANYTIME_TOPICS = [
-  'দুধ চা নাকি রং চা? চিনি কতটুকু পছন্দ করো?',
-  'টংয়ের চায়ের সাথে তোমার সবচেয়ে প্রিয় নাস্তা কোনটা?',
-  'দিন শুরু করতে চা লাগে নাকি কফি?',
-  'জীবনে খাওয়া সবচেয়ে ভালো চায়ের দোকানের কোনো গল্প মনে আছে?',
-  'এমন একটা খাবারের নাম বলো যেটা সবাই পছন্দ করে, কিন্তু তোমার একদম ভালো লাগে না।',
-  'ছোটবেলায় কোন খাবারটা একদমই খেতে পারতে না, কিন্তু এখন ভালো লাগে?',
-  'রাত ২টার সময় হুট করে খিদে লাগলে কী করো?',
-  'ছোটবেলার কোন জিনিসটা এখন সবচেয়ে বেশি মনে পড়ে?',
-  'স্কুল বা কলেজ পালিয়ে কখনো ধরা খেয়েছো?',
-  'আগে লোডশেডিং হলে কী করতে?',
-  'ছোটবেলার কোন কার্টুনটা এখনো দেখতে মন চায়?',
-  'টংয়ের দোকানে বসে শোনা কোনো মজার ঘটনা মনে আছে?',
-  'রিকশায় চড়ে তোমার সবচেয়ে অদ্ভুত অভিজ্ঞতা কোনটা?',
-  'ঢাকার জ্যামে আটকে থাকলে সময় কাটাও কীভাবে?',
-  'হঠাৎ তিন দিনের ছুটি পেলে কোথায় ঘুরতে যেতে চাও?',
-  'এমন একটা জায়গার নাম বলো যেখানে বারবার গেলেও বোর লাগে না।',
-  'ফ্রি প্লেনের টিকিট পেলে কালকেই কোন দেশে যেতে?',
-  'এই মুহূর্তে তোমার মাথায় কোন গানটা ঘুরছে?',
-  'এমন একটা মুভি বা নাটকের নাম বলো যেটা বারবার দেখলেও ভালো লাগে।',
-  'শেষ কোন সিনেমা বা সিরিজ দেখে সত্যিই মন খারাপ হয়ে গিয়েছিল?',
-  'হুমায়ূন আহমেদের কোন চরিত্রটা তোমার সবচেয়ে পছন্দের?',
-  'হঠাৎ হাতে ১ লাখ টাকা পেলে কাউকে না জানিয়ে প্রথম কী কিনবে?',
-  'তোমার ফোনে এমন কোনো অ্যাপ আছে যেটা কাজে লাগে না, তবুও ডিলিট করো না?',
-  'জীবনে কাউকে দেওয়া সবচেয়ে অদ্ভুত অজুহাত কী ছিল?',
-  'বন্ধুদের গ্রুপে তোমার আসল কাজটা কী, প্ল্যান করা নাকি শেষ মুহূর্তে বাতিল করা?',
-  'প্রথম দেখায় কাউকে নিয়ে তোমার ধারণা একদম ভুল প্রমাণ হয়েছিল এমন ঘটনা আছে?',
-  'মা-বাবার কাছে সবচেয়ে বেশি কোন কথাটা শুনে বড় হয়েছো?',
-  'মেহমান এলে সবচেয়ে বেশি বিরক্ত লাগে কোন প্রশ্নে?',
-  'তোমার দেখা সবচেয়ে মজার বিয়ের দাওয়াতের অভিজ্ঞতা কী?',
-  'মানুষের মন পড়তে পারলে ভালো হতো, নাকি অদৃশ্য হতে পারলে?',
-  'ভবিষ্যৎ দেখার সুযোগ পেলে কি দেখবে, নাকি সারপ্রাইজই রাখবে?',
-  'নিজের কোন অভ্যাসটা অনেক চেষ্টা করেও বদলাতে পারছো না?',
-  'মন খারাপ হলে সাধারণত কী করো?',
-  'রাতে ঘুম না এলে ঠিক কী ভাবনা মাথায় ঘোরে?',
-  'একা থাকতে বেশি শান্তি লাগে, নাকি মানুষের সাথে আড্ডায়?',
-  'একটা ছোট ভুল বলো যেটা করে পরে অনেক কিছু শিখেছো।',
-  'পাঁচ বছর আগের নিজেকে একটা কথা বলার সুযোগ পেলে কী বলতে?',
-  'কাউকে কোনোদিন বলতে পারোনি এমন একটা ধন্যবাদ কাকে দিতে চাও?',
-  'তুমি কি সহজে মানুষকে বিশ্বাস করো, নাকি সময় লাগে?',
-  'জীবনে এমন কোনো সিদ্ধান্ত আছে যেটা নিয়ে এখন আর আফসোস হয় না?'
-];
-
-const MORNING_TOPICS = [
-  'আজকের সকালটা কেমন শুরু হলো?',
-  'সকালে নাস্তায় কী খেলে, নাকি এখনো খাওনি?',
-  'সকালবেলা ঘুম থেকে উঠতে তোমার কেমন কষ্ট হয়?',
-  'সকালে উঠেই ফোনে প্রথম কোন অ্যাপটা খোলো?'
-];
-
-const AFTERNOON_TOPICS = [
-  'আজকের দিনটা এখন পর্যন্ত কেমন যাচ্ছে?',
-  'দুপুরের খাওয়া হয়েছে? কী দিয়ে খেলে?',
-  'বিকেলের চায়ের আড্ডাটা সাধারণত কোথায় জমে?',
-  'বিকেলবেলা হঠাৎ ঘুম পেলে কী করো?'
-];
-
-const NIGHT_TOPICS = [
-  'সারাদিন কেমন গেল?',
-  'আজকে তাড়াতাড়ি ঘুমাবে, নাকি আরও কিছুক্ষণ জাগার প্ল্যান আছে?',
-  'রাতের বেলা একা বসে সাধারণত কী করতে ভালো লাগে?',
-  'রাতে বিছানায় শুয়ে ঘুমাতে তোমার কতক্ষণ লাগে?'
-];
-
-const POLL_TOPICS = [
-  { question: 'বিরিয়ানিতে আলু থাকা উচিত?', options: ['অবশ্যই', 'একদমই না'] },
-  { question: 'কাচ্চি নাকি তেহারি?', options: ['কাচ্চি', 'তেহারি'] },
-  { question: 'দুধ চা নাকি রং চা?', options: ['দুধ চা', 'রং চা'] },
-  { question: 'চায়ের কাপে কয় চামচ চিনি?', options: ['চিনি ছাড়া', 'হালকা চিনি', 'মামা যা দেয় তাই'] },
-  { question: 'টংয়ের চায়ের সাথে সেরা কোনটা?', options: ['সিঙ্গারা', 'টোস্ট বিস্কুট', 'শুধু চা'] },
-  { question: 'ফুচকা নাকি চটপটি?', options: ['ফুচকা', 'চটপটি'] },
-  { question: 'বৃষ্টিতে কোনটা বেশি জমে?', options: ['খিচুড়ি ও ডিম ভাজা', 'কাঁথা মুড়ি দিয়ে ঘুম'] },
-  { question: 'রাত ২টার সময় খিদা লাগলে?', options: ['নুডলস বানাই', 'পানি খেয়ে ঘুমাই', 'ফুড অর্ডার করি'] },
-  { question: 'দাওয়াতে গিয়ে কোনটা আগে নাও?', options: ['কাচ্চি বা পোলাও', 'রোস্টের পিস', 'বোরহানি'] },
-  { question: 'মেহমান এলে বড় টেনশন কোনটা?', options: ['রেজাল্ট জিজ্ঞেস করা', 'বিয়ে নিয়ে কথা তোলা'] },
-  { question: 'শীতকালে গোসলের নিয়ম কী?', options: ['ঠান্ডা পানি', 'গরম পানি', '২ দিন পর পর'] },
-  { question: 'ঢাকার জ্যামে বসে কী করো?', options: ['গান শুনি', 'ফোন স্ক্রল করি', 'ঘুমাই'] },
-  { question: 'রিকশা ভাড়া নিয়ে দামাদামি করো?', options: ['হ্যাঁ, সবসময়', 'একদম পারি না'] },
-  { question: 'ফোন চার্জে দিয়ে চালাও?', options: ['হ্যাঁ, অভ্যাস', 'ভয় লাগে, চালাই না'] },
-  { question: 'গ্রুপ স্টাডি আসলে কেমন হয়?', options: ['পড়াশোনা হয়', 'শুধু আড্ডা'] },
-  { question: 'রাতে ঘুম না এলে কী করো?', options: ['রিলস দেখি', 'পুরোনো কথা ভাবি'] },
-  { question: 'সিনেমা হলে একা যেতে পারো?', options: ['হ্যাঁ, দারুণ লাগে', 'না, বন্ধু লাগেই'] },
-  { question: 'পাহাড় নাকি সমুদ্র?', options: ['পাহাড়', 'সমুদ্র'] },
-  { question: 'ভোরের মানুষ নাকি রাতজাগা?', options: ['ভোরের মানুষ', 'রাতজাগা'] },
-  { question: 'একাই শান্তি নাকি দলবল নিয়ে আড্ডা?', options: ['একাই শান্তি', 'দলবল নিয়ে'] },
-  { question: 'চা নাকি কফি?', options: ['চা', 'কফি'] },
-  { question: 'হুমায়ূন আহমেদের কোনটা সেরা?', options: ['হিমু', 'মিসির আলী'] },
-  { question: 'শীত নাকি বর্ষা?', options: ['শীত', 'বর্ষা'] },
-  { question: 'কোনটা বেশি ভয়ংকর?', options: ['ভালোবাসায় ধোঁকা', 'মাস শেষে পকেট ফাঁকা'] }
-];
-
 function getTimeBasedTopics() {
   const hourStr = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Dhaka',
@@ -286,28 +203,20 @@ function getTimeBasedTopics() {
 }
 
 function getNextTopicForTable(tableId) {
-  let deck = tableTopicDecks.get(tableId);
-  if (!deck || deck.length === 0) {
-    deck = [...ANYTIME_TOPICS, ...getTimeBasedTopics()];
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
-    tableTopicDecks.set(tableId, deck);
+  if (!tableTopicDecks.has(tableId)) {
+    tableTopicDecks.set(tableId, shuffleArray([...ANYTIME_TOPICS, ...getTimeBasedTopics()]));
   }
+  const deck = tableTopicDecks.get(tableId);
+  if (deck.length === 0) return null;
   return deck.pop();
 }
 
 function getNextPollForTable(tableId) {
-  let deck = tablePollDecks.get(tableId);
-  if (!deck || deck.length === 0) {
-    deck = [...POLL_TOPICS];
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
-    tablePollDecks.set(tableId, deck);
+  if (!tablePollDecks.has(tableId)) {
+    tablePollDecks.set(tableId, shuffleArray(POLL_TOPICS));
   }
+  const deck = tablePollDecks.get(tableId);
+  if (deck.length === 0) return null;
   return deck.pop();
 }
 
@@ -598,31 +507,45 @@ io.on('connection', (socket) => {
   });
 
   socket.on('send_icebreaker', ({ kind } = {}) => {
-    if (!currentTableId || !tables.has(currentTableId)) return;
-    const members = tables.get(currentTableId);
-    const sender = members.find((m) => m.id === socket.id);
-    if (!sender) return;
+  if (!currentTableId || !tables.has(currentTableId)) return;
+  const members = tables.get(currentTableId);
+  const sender = members.find((m) => m.id === socket.id);
+  if (!sender) return;
 
-    const shouldSendPoll = kind === 'poll' || (kind !== 'topic' && Math.random() < 0.45);
-    if (shouldSendPoll) {
-      const poll = getNextPollForTable(currentTableId);
-      io.to(currentTableId).emit('receive_poll', {
-        id: `poll_${Date.now()}_${Math.random()}`,
-        seat: sender.seat,
-        question: poll.question,
-        options: poll.options,
-        votes: {},
-        time: getBDTime()
+  const shouldSendPoll = kind === 'poll' || (kind !== 'topic' && Math.random() < 0.45);
+  if (shouldSendPoll) {
+    const poll = getNextPollForTable(currentTableId);
+    if (!poll) {
+      io.to(currentTableId).emit('system_message', {
+        id: `sys_${Date.now()}_${Math.random()}`,
+        text: 'মামা! স্টক তো শেষ, এইবার নিজেরাই আড্ডা জমান।'
       });
       return;
     }
+    io.to(currentTableId).emit('receive_poll', {
+      id: `poll_${Date.now()}_${Math.random()}`,
+      seat: sender.seat,
+      question: poll.question,
+      options: poll.options,
+      votes: {},
+      time: getBDTime()
+    });
+    return;
+  }
 
-    const topic = getNextTopicForTable(currentTableId);
+  const topic = getNextTopicForTable(currentTableId);
+  if (!topic) {
     io.to(currentTableId).emit('system_message', {
       id: `sys_${Date.now()}_${Math.random()}`,
-      text: `💡 আড্ডার টপিক: ${topic}`
+      text: 'মামা! স্টক তো শেষ, এইবার নিজেরাই আড্ডা জমান।'
     });
+    return;
+  }
+  io.to(currentTableId).emit('system_message', {
+    id: `sys_${Date.now()}_${Math.random()}`,
+    text: `💡 আড্ডার টপিক: ${topic}`
   });
+});
 
   socket.on('vote_poll', ({ pollId, optionIndex }) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
