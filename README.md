@@ -26,8 +26,6 @@ You open the link, pick your tea, and land at a table with up to 3 other people.
 
 ## Run it on your machine
 
-## Run it on your machine
-
 ```bash
 # Start the server
 cd server
