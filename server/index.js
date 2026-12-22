@@ -473,7 +473,7 @@ io.on('connection', (socket) => {
       id: `msg_${Date.now()}_${Math.random()}`,
       seat: sender.seat,
       tea: sender.tea,
-      text: filterText(rawText),
+      text: rawText,
       replyTo,
       reactions: {},
       seenBy: [],
