@@ -1005,10 +1005,12 @@ export default function ChaChokroPage() {
     });
 
     socket.on('online_count', (count) => {
+      setConnected(true);
       setOnlineCount(count);
     });
 
     socket.on('joined', ({ me, members, tableId }) => {
+      setConnected(true);
       setMe(me);
       setMembers(members);
       setTypingSeats([]);
@@ -2135,7 +2137,7 @@ export default function ChaChokroPage() {
 
         {/* মূল চ্যাট এরিয়া */}
         <main className={`cha-scroll flex-1 space-y-2 overflow-y-auto px-3.5 py-3.5 ${t.shellBg}`}>
-          {!connected && (
+          {!connected && members.length === 0 && (
             <div className={`py-6 text-center text-xs ${t.muted}`}>
               {copy.connecting}
             </div>
