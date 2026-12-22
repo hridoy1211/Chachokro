@@ -41,7 +41,7 @@ export const metadata: Metadata = {
     title: "চা চক্র — Cha Chokro",
     description:
       "চায়ে চুমুক, অচেনা মন, জমুক আড্ডা সারাক্ষণ। কোনো লগইন বা প্রোফাইল নেই।",
-    // images: ["/og-image.png"],
+    images: ["/og-image.jpeg"],
   },
 };
 
