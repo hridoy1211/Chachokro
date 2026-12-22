@@ -60,13 +60,125 @@ function formatOrderText(tea, snack) {
 
 const SEVERE_BAD_WORDS = ['চুদ', 'খানকি', 'মাগি'];
 
-function filterText(text) {
-  let clean = text;
-  SEVERE_BAD_WORDS.forEach((word) => {
-    const regex = new RegExp(`(^|\\s)${word}(\\s|$|[.,!?])`, 'gi');
-    clean = clean.replace(regex, (match, p1, p2) => `${p1}***${p2}`);
-  });
-  return clean;
+function normalizeBengaliDigits(str = '') {
+  const bnDigits = '০১২৩৪৫৬৭৮৯';
+  return str.replace(/[০-৯]/g, (d) => bnDigits.indexOf(d).toString());
+}
+
+const WORD_TO_DIGIT = {
+  // 0
+  zero: '0', jiro: '0', jero: '0', zeroo: '0', shunno: '0', shunnoo: '0', sunno: '0', oh: '0',
+  'জিরো': '0', 'শূন্য': '0', 'শুন্য': '0',
+  // 1
+  one: '1', oan: '1', wan: '1', on: '1', ek: '1',
+  'ওয়ান': '1', 'ওয়ান': '1', 'এক': '1',
+  // 2
+  two: '2', tu: '2', too: '2', dui: '2',
+  'টু': '2', 'দুই': '2',
+  // 3
+  three: '3', thri: '3', tri: '3', tree: '3', tin: '3',
+  'থ্রি': '3', 'তিন': '3',
+  // 4
+  four: '4', for: '4', fo: '4', char: '4',
+  'ফোর': '4', 'চার': '4',
+  // 5
+  five: '5', faib: '5', faiv: '5', fibe: '5', pach: '5', paach: '5',
+  'ফাইভ': '5', 'পাঁচ': '5',
+  // 6
+  six: '6', siks: '6', ciks: '6', choy: '6', choi: '6',
+  'সিক্স': '6', 'ছয়': '6', 'ছয়': '6',
+  // 7
+  seven: '7', seben: '7', saven: '7', sebn: '7', saat: '7', sat: '7',
+  'সেভেন': '7', 'সাত': '7',
+  // 8
+  eight: '8', eit: '8', aight: '8', ate: '8', aat: '8', at: '8',
+  'এইট': '8', 'আট': '8',
+  // 9
+  nine: '9', nain: '9', nai: '9', noy: '9', noi: '9',
+  'নাইন': '9', 'নাই': '9', 'নয়': '9', 'নয়': '9'
+};
+
+const MULTIPLIER_WORDS = {
+  double: 2, dabol: 2, dabl: 2, dubol: 2, 'ডাবল': 2,
+  triple: 3, tripol: 3, tripl: 3, 'ট্রিপল': 3
+};
+
+const ROMAN_DIGIT_TOKENS = new Set([
+  '0', 'i', 'ii', 'iii', 'iiii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi'
+]);
+
+function containsRestrictedContact(rawText = '') {
+  const normalized = normalizeBengaliDigits(rawText.toLowerCase());
+  const strippedAll = normalized.replace(/[\s\-._()[\],/:;+]+/g, '');
+
+  // ১. বাংলাদেশি মোবাইল (+880, 880, 01..., অথবা শুরুর 0 ছাড়া 1797942433)
+  const bdMobileRegex = /(?:880?|00880?)?1[3-9]\d{8}/;
+  if (bdMobileRegex.test(strippedAll)) {
+    return 'প্রাইভেসির জন্য ফোন নম্বর শেয়ার করা যাবে না।';
+  }
+
+  // ২. ল্যান্ডলাইন বা ৯+ লাগাতার ডিজিট
+  const landlineOrLongDigits = /(?:0[2-9]\d{6,9}|\d{9,})/;
+  if (landlineOrLongDigits.test(strippedAll)) {
+    return 'প্রাইভেসির জন্য ফোন নম্বর শেয়ার করা যাবে না।';
+  }
+
+  // ৩. ওয়ার্ড / বাংলিশ / বাংলা সংখ্যা-শব্দ ও রোমান সংখ্যা চেক
+  const tokens = normalized
+    .replace(/[.,!?'"()\-_/]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  let maxDigitCluster = 0;
+  let currentCluster = 0;
+  let gapWords = 0;
+  let pendingMultiplier = 1;
+
+  let romanRun = 0;
+  let maxRomanRun = 0;
+
+  for (const token of tokens) {
+    if (ROMAN_DIGIT_TOKENS.has(token)) {
+      romanRun += 1;
+      if (romanRun > maxRomanRun) maxRomanRun = romanRun;
+    } else {
+      romanRun = 0;
+    }
+
+    if (MULTIPLIER_WORDS[token]) {
+      pendingMultiplier = MULTIPLIER_WORDS[token];
+      continue;
+    }
+
+    const isSingleDigit = /^[0-9]$/.test(token);
+    const isNumberWord = Boolean(WORD_TO_DIGIT[token]);
+
+    if (isSingleDigit || isNumberWord) {
+      currentCluster += pendingMultiplier;
+      pendingMultiplier = 1;
+      gapWords = 0;
+      if (currentCluster > maxDigitCluster) maxDigitCluster = currentCluster;
+    } else {
+      pendingMultiplier = 1;
+      gapWords += 1;
+      if (gapWords > 2) {
+        currentCluster = 0;
+      }
+    }
+  }
+
+  if (maxDigitCluster >= 7 || maxRomanRun >= 6) {
+    return 'প্রাইভেসির জন্য ফোন নম্বর শেয়ার করা যাবে না।';
+  }
+
+  // ৪. লিংক ও সোশ্যাল মিডিয়া চেক
+  const linkRegex = /(https?:\/\/|www\.|fb\s*\.\s*com|facebook\s*\.\s*com|instagram\s*\.\s*com|instagr\s*\.\s*am|wa\s*\.\s*me|t\s*\.\s*me|linkedin\s*\.\s*com|youtu\s*\.\s*be|youtube\s*\.\s*com|tiktok\s*\.\s*com|twitter\s*\.\s*com|x\s*\.\s*com|\.\s*(?:com|net|org|me|io|bd|xyz|info)\b)/i;
+  if (linkRegex.test(normalized)) {
+    return 'প্রাইভেসির জন্য কোনো লিংক বা সোশ্যাল মিডিয়া শেয়ার করা যাবে না।';
+  }
+
+  return null;
 }
 
 const ANYTIME_TOPICS = [
@@ -434,6 +546,15 @@ io.on('connection', (socket) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
     const rawText = (text || '').trim();
     if (!rawText) return;
+
+    const restrictedReason = containsRestrictedContact(rawText);
+    if (restrictedReason) {
+      socket.emit('system_message', {
+        id: `sys_${Date.now()}_${Math.random()}`,
+        text: `⚠️ ${restrictedReason}`
+      });
+      return;
+    }
 
     const members = tables.get(currentTableId);
     const sender = members.find((m) => m.id === socket.id);

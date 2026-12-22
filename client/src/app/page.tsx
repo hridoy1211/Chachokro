@@ -353,15 +353,120 @@ const normalizeBengaliDigits = (str = '') => {
 const toBengaliDigits = (val) =>
   String(val).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
 
+// সংখ্যা-শব্দ থেকে ডিজিট ম্যাপ (ইংরেজি + বাংলিশ + বাংলা)
+const WORD_TO_DIGIT = {
+  // 0
+  zero: '0', jiro: '0', jero: '0', zeroo: '0', shunno: '0', shunnoo: '0', sunno: '0', oh: '0',
+  'জিরো': '0', 'শূন্য': '0', 'শুন্য': '0',
+  // 1
+  one: '1', oan: '1', wan: '1', on: '1', ek: '1',
+  'ওয়ান': '1', 'ওয়ান': '1', 'এক': '1',
+  // 2
+  two: '2', tu: '2', too: '2', dui: '2',
+  'টু': '2', 'দুই': '2',
+  // 3
+  three: '3', thri: '3', tri: '3', tree: '3', tin: '3',
+  'থ্রি': '3', 'তিন': '3',
+  // 4
+  four: '4', for: '4', fo: '4', char: '4',
+  'ফোর': '4', 'চার': '4',
+  // 5
+  five: '5', faib: '5', faiv: '5', fibe: '5', pach: '5', paach: '5',
+  'ফাইভ': '5', 'পাঁচ': '5',
+  // 6
+  six: '6', siks: '6', ciks: '6', choy: '6', choi: '6',
+  'সিক্স': '6', 'ছয়': '6', 'ছয়': '6',
+  // 7
+  seven: '7', seben: '7', saven: '7', sebn: '7', saat: '7', sat: '7',
+  'সেভেন': '7', 'সাত': '7',
+  // 8
+  eight: '8', eit: '8', aight: '8', ate: '8', aat: '8', at: '8',
+  'এইট': '8', 'আট': '8',
+  // 9
+  nine: '9', nain: '9', nai: '9', noy: '9', noi: '9',
+  'নাইন': '9', 'নাই': '9', 'নয়': '9', 'নয়': '9'
+};
+
+const MULTIPLIER_WORDS = {
+  double: 2, dabol: 2, dabl: 2, dubol: 2, 'ডাবল': 2,
+  triple: 3, tripol: 3, tripl: 3, 'ট্রিপল': 3
+};
+
+const ROMAN_DIGIT_TOKENS = new Set([
+  '0', 'i', 'ii', 'iii', 'iiii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi'
+]);
+
 const containsRestrictedContact = (rawText = '', lang = 'bn') => {
   const normalized = normalizeBengaliDigits(rawText.toLowerCase());
-  const strippedAll = normalized.replace(/[\s\-._()[\]]+/g, '');
+  const strippedAll = normalized.replace(/[\s\-._()[\],/:;+]+/g, '');
 
-  const bdPhoneRegex = /(?:\+?88)?01[3-9]\d{8}/;
-  if (bdPhoneRegex.test(strippedAll)) {
+  // ১. বাংলাদেশি মোবাইল (+880, 880, 01..., অথবা শুরুর 0 ছাড়া 1797942433)
+  const bdMobileRegex = /(?:880?|00880?)?1[3-9]\d{8}/;
+  if (bdMobileRegex.test(strippedAll)) {
     return UI_TEXT[lang].phoneWarn;
   }
 
+  // ২. ল্যান্ডলাইন (02-xxxxxxx, 031-xxxxxx ইত্যাদি) অথবা যেকোনো ৮ বা তার বেশি লাগাতার ডিজিট
+  const landlineOrLongDigits = /(?:0[2-9]\d{6,9}|\d{9,})/;
+  if (landlineOrLongDigits.test(strippedAll)) {
+    return UI_TEXT[lang].phoneWarn;
+  }
+
+  // ৩. ওয়ার্ড / বাংলিশ / বাংলা শব্দে লেখা নম্বর চেক (সাধারণ বাক্য আটকাবে না)
+  const tokens = normalized
+    .replace(/[.,!?'"()\-_/]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  let maxDigitCluster = 0;
+  let currentCluster = 0;
+  let gapWords = 0;
+  let pendingMultiplier = 1;
+
+  let romanRun = 0;
+  let maxRomanRun = 0;
+
+  for (const token of tokens) {
+    // রোমান সংখ্যা ট্র্যাকিং (যেমন: 0 i vii ix vii xi...)
+    if (ROMAN_DIGIT_TOKENS.has(token)) {
+      romanRun += 1;
+      if (romanRun > maxRomanRun) maxRomanRun = romanRun;
+    } else {
+      romanRun = 0;
+    }
+
+    // double / triple / ডাবল চেক
+    if (MULTIPLIER_WORDS[token]) {
+      pendingMultiplier = MULTIPLIER_WORDS[token];
+      continue;
+    }
+
+    // সিঙ্গেল ডিজিট (0-9) বা শব্দ-সংখ্যা চেক
+    const isSingleDigit = /^[0-9]$/.test(token);
+    const isNumberWord = Boolean(WORD_TO_DIGIT[token]);
+
+    if (isSingleDigit || isNumberWord) {
+      currentCluster += pendingMultiplier;
+      pendingMultiplier = 1;
+      gapWords = 0;
+      if (currentCluster > maxDigitCluster) maxDigitCluster = currentCluster;
+    } else {
+      pendingMultiplier = 1;
+      gapWords += 1;
+      // মাঝখানে ২টার বেশি সাধারণ শব্দ এলে নতুন করে গুনবে
+      if (gapWords > 2) {
+        currentCluster = 0;
+      }
+    }
+  }
+
+  // পরপর/কাছাকাছি ৭টি বা তার বেশি সংখ্যা-শব্দ অথবা ৬টি রোমান টোকেন থাকলে ব্লক
+  if (maxDigitCluster >= 7 || maxRomanRun >= 6) {
+    return UI_TEXT[lang].phoneWarn;
+  }
+
+  // ৪. লিংক ও সোশ্যাল মিডিয়া চেক (আগের মতোই)
   const linkRegex = /(https?:\/\/|www\.|fb\s*\.\s*com|facebook\s*\.\s*com|instagram\s*\.\s*com|instagr\s*\.\s*am|wa\s*\.\s*me|t\s*\.\s*me|linkedin\s*\.\s*com|youtu\s*\.\s*be|youtube\s*\.\s*com|tiktok\s*\.\s*com|twitter\s*\.\s*com|x\s*\.\s*com|\.\s*(?:com|net|org|me|io|bd|xyz|info)\b)/i;
   if (linkRegex.test(normalized)) {
     return UI_TEXT[lang].linkWarn;
