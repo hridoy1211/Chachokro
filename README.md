@@ -26,7 +26,9 @@ You open the link, pick your tea, and land at a table with up to 3 other people.
 
 ## Run it on your machine
 
-\`\`\`bash
+## Run it on your machine
+
+```bash
 # Start the server
 cd server
 npm install
@@ -36,7 +38,7 @@ node index.js
 cd client
 npm install
 npm run dev
-\`\`\`
+```
 
 Open `http://localhost:3000` and pull up a chair.
 
