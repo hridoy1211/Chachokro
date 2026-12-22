@@ -81,16 +81,24 @@ const UI_TEXT = {
     nextModalDesc: 'বর্তমান আড্ডা ছেড়ে আপনি নতুন অতিথিদের টেবিলে চলে যাবেন।',
     stayBtn: 'না, থাকব',
     confirmNextBtn: 'হ্যাঁ, অন্য টেবিল',
-    receiptTitle: 'চা চক্র • আড্ডার বিল',
-    receiptTime: 'সময় কাটিয়েছেন',
+    exitModalTitleHome: 'হোমে ফিরে যাবেন?',
+    exitModalTitleEnd: 'আড্ডা শেষ করবেন?',
+    exitModalDesc: 'বর্তমান আড্ডা ছেড়ে বের হয়ে গেলে এই টেবিলের চ্যাট আর দেখা যাবে না।',
+    confirmExitBtn: 'হ্যাঁ',
+    receiptSubtitle: 'আড্ডার হিসাব',
+    receiptTime: 'আড্ডার সময়',
     receiptMin: (n) => `${n} মিনিট`,
-    receiptTea: 'মোট চা',
+    receiptTea: 'চা খেয়েছেন',
     receiptCups: (n) => `${n} কাপ`,
     receiptSnack: 'সাথে টা',
     receiptOnlyTea: 'শুধুই চা',
-    receiptGuests: 'সঙ্গী ছিলেন',
+    receiptGuests: 'অপরিচিত সঙ্গী',
     receiptPeople: (n) => `${n} জন`,
-    receiptThanks: 'ধন্যবাদ, আবার আসবেন!',
+    receiptTotalBill: 'মোট বিল',
+    receiptZeroTaka: '০ টাকা',
+    receiptQuote: 'কিছু আড্ডার মূল্য টাকা দিয়ে হয় না।',
+    receiptSaveBtn: 'স্মৃতি হিসেবে রাখুন',
+    receiptGoHomeBtn: 'হোমে ফিরে যান',
     homeBtn: 'হোম',
     newTableBtn: 'নতুন টেবিল',
     newTableTeaTitle: 'নতুন টেবিলে কোন চা নেবে?',
@@ -165,16 +173,24 @@ const UI_TEXT = {
     nextModalDesc: 'You will leave this chat and join a new group of guests.',
     stayBtn: 'Stay',
     confirmNextBtn: 'Yes, Next',
-    receiptTitle: 'Cha Chokro • Bill',
+    exitModalTitleHome: 'Go back to home?',
+    exitModalTitleEnd: 'End this chat?',
+    exitModalDesc: 'If you leave now, the current table conversation will be cleared.',
+    confirmExitBtn: 'Yes',
+    receiptSubtitle: 'Adda Receipt',
     receiptTime: 'Time spent',
     receiptMin: (n) => `${n} min`,
-    receiptTea: 'Total tea',
+    receiptTea: 'Tea taken',
     receiptCups: (n) => `${n} cup${n === 1 ? '' : 's'}`,
     receiptSnack: 'Snacks',
     receiptOnlyTea: 'Just tea',
-    receiptGuests: 'Companions',
+    receiptGuests: 'Strangers met',
     receiptPeople: (n) => `${n}`,
-    receiptThanks: 'Thanks for visiting!',
+    receiptTotalBill: 'Total Bill',
+    receiptZeroTaka: '0 BDT',
+    receiptQuote: 'Some hangouts are priceless.',
+    receiptSaveBtn: 'Keep it as a memento',
+    receiptGoHomeBtn: 'Back to Home',
     homeBtn: 'Home',
     newTableBtn: 'New Table',
     newTableTeaTitle: 'Which tea for the new table?',
@@ -551,7 +567,13 @@ const SoundIcon = ({ muted = false, className = 'h-3.5 w-3.5' }) => (
     )}
   </svg>
 );
-
+const DownloadIcon = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+);
 const createInitialStats = (tea, snack, startedAt = 0) => ({
   startedAt,
   cups: 1,
@@ -609,6 +631,7 @@ export default function ChaChokroPage() {
   const [drawerView, setDrawerView] = useState('menu'); // 'menu' | 'refill'
   const [showNextModal, setShowNextModal] = useState(false);
   const [showEndChatModal, setShowEndChatModal] = useState(false);
+  const [exitIntent, setExitIntent] = useState(null); // null | 'home' | 'end'
   const [showNewTableTeaModal, setShowNewTableTeaModal] = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showHomeThemeMenu, setShowHomeThemeMenu] = useState(false);
@@ -1325,6 +1348,123 @@ export default function ChaChokroPage() {
     }
   };
 
+  const openExitConfirm = (intent) => {
+    setShowHeaderMenu(false);
+    setShowThemeSubmenu(false);
+    setShowLangSubmenu(false);
+    setExitIntent(intent);
+  };
+
+  const confirmExitToReceipt = () => {
+    setExitIntent(null);
+    setReceiptDurationMin(
+      sessionStats.startedAt
+        ? Math.max(1, Math.round((Date.now() - sessionStats.startedAt) / 60000))
+        : 1
+    );
+    setShowEndChatModal(true);
+  };
+
+  const handleDownloadReceipt = () => {
+    const scale = 2;
+    const width = 380;
+    const snackEntries = Object.entries(sessionStats.snacks || {});
+    const snackRows = snackEntries.length > 0 ? snackEntries : null;
+    const extraHeight = snackRows ? (snackRows.length - 1) * 34 : 0;
+    const height = 470 + extraHeight;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = '#18110c';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, width, height, 24);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(217, 139, 60, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(12, 12, width - 24, height - 24, 18);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f3ebe1';
+    ctx.font = 'bold 28px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(lang === 'bn' ? '☕ চা চক্র' : '☕ Cha Chokro', width / 2, 74);
+
+    ctx.fillStyle = '#a39284';
+    ctx.font = '15px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(copy.receiptSubtitle, width / 2, 102);
+
+    ctx.strokeStyle = 'rgba(217, 139, 60, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(36, 128);
+    ctx.lineTo(width - 36, 128);
+    ctx.stroke();
+
+    const drawRow = (label, value, y, isBold = false, valColor = '#f3ebe1') => {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isBold ? '#f3ebe1' : '#c9b8a9';
+      ctx.font = `${isBold ? 'bold ' : ''}16px "Noto Sans Bengali", sans-serif`;
+      ctx.fillText(label, 38, y);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = valColor;
+      ctx.font = `${isBold ? 'bold ' : '600 '}16px "Noto Sans Bengali", sans-serif`;
+      ctx.fillText(value, width - 38, y);
+    };
+
+    let y = 168;
+    drawRow(copy.receiptTime, copy.receiptMin(fmtNum(receiptDurationMin)), y);
+    y += 38;
+    drawRow(copy.receiptTea, copy.receiptCups(fmtNum(sessionStats.cups || 1)), y);
+    y += 38;
+
+    if (snackRows) {
+      snackRows.forEach(([name, count]) => {
+        drawRow(name, `${fmtNum(count)}${lang === 'bn' ? 'টি' : 'x'}`, y);
+        y += 34;
+      });
+    } else {
+      drawRow(copy.receiptSnack, copy.receiptOnlyTea, y);
+      y += 34;
+    }
+
+    y += 4;
+    drawRow(copy.receiptGuests, copy.receiptPeople(fmtNum(receiptGuestsCount)), y);
+
+    y += 34;
+    ctx.strokeStyle = 'rgba(217, 139, 60, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(36, y);
+    ctx.lineTo(width - 36, y);
+    ctx.stroke();
+
+    y += 38;
+    drawRow(copy.receiptTotalBill, copy.receiptZeroTaka, y, true, '#e5a663');
+
+    y += 50;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e5a663';
+    ctx.font = 'italic 16px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(copy.receiptQuote, width / 2, y);
+
+    y += 34;
+    ctx.fillStyle = '#c9b8a9';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('chachokro.vercel.app', width / 2, y);
+
+    const link = document.createElement('a');
+    link.download = `cha-chokro-receipt-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  };
+
   const confirmNextTable = (chosenTea = null, chosenSnack = null) => {
     if (!socketRef.current) return;
     const teaToUse = chosenTea || me?.tea || selectedTea;
@@ -1651,7 +1791,7 @@ export default function ChaChokroPage() {
                 className={`absolute right-0 top-10 z-50 w-44 rounded-2xl border p-1.5 shadow-lg ${t.menuBg}`}
               >
                 <button
-                  onClick={handleBackToHomeDirect}
+                  onClick={() => openExitConfirm('home')}
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
                 >
                   <HomeIcon />
@@ -1670,17 +1810,7 @@ export default function ChaChokroPage() {
                 </button>
 
                 <button
-                  onClick={() => {
-                    setShowHeaderMenu(false);
-                    setShowThemeSubmenu(false);
-                    setShowLangSubmenu(false);
-                    setReceiptDurationMin(
-                      sessionStats.startedAt
-                        ? Math.max(1, Math.round((Date.now() - sessionStats.startedAt) / 60000))
-                        : 1
-                    );
-                    setShowEndChatModal(true);
-                  }}
+                  onClick={() => openExitConfirm('end')}
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#e07a5f] transition hover:bg-[#e07a5f]/15"
                 >
                   <LeaveIcon />
@@ -2461,68 +2591,126 @@ export default function ChaChokroPage() {
       )}
 
       {/* আড্ডার বিল / রসিদ (Exit Receipt Modal) */}
+      {/* হোমে ফিরে যান / আড্ডা শেষ কনফার্মেশন পপ-আপ */}
+      {exitIntent && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setExitIntent(null)}
+        >
+          <div
+            className={`w-full max-w-xs rounded-3xl p-6 text-center shadow-2xl ${t.modalBg}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#2a1f16] text-[#d98b3c]">
+              {exitIntent === 'home' ? (
+                <HomeIcon className="h-5 w-5" />
+              ) : (
+                <LeaveIcon className="h-5 w-5" />
+              )}
+            </div>
+            <h3 className="mb-1 text-base font-bold">
+              {exitIntent === 'home' ? copy.exitModalTitleHome : copy.exitModalTitleEnd}
+            </h3>
+            <p className={`mb-5 text-xs ${t.muted}`}>{copy.exitModalDesc}</p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setExitIntent(null)}
+                className={`flex-1 rounded-full py-2.5 text-xs font-semibold transition ${t.inputBg}`}
+              >
+                {copy.stayBtn}
+              </button>
+              <button
+                onClick={confirmExitToReceipt}
+                className="flex-1 rounded-full bg-[#d98b3c] py-2.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d]"
+              >
+                {copy.confirmExitBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* আড্ডার হিসাব / রশিদ মোডাল */}
       {showEndChatModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
           onClick={() => setShowEndChatModal(false)}
         >
           <div
-            className={`w-full max-w-xs rounded-3xl p-6 text-center shadow-2xl ${t.modalBg}`}
+            className="w-full max-w-xs flex flex-col gap-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mx-auto mb-2 flex justify-center">
-              <TeaCupEmblem className="h-9 w-9" />
-            </div>
-            <h3 className="mb-3 text-base font-bold tracking-tight">{copy.receiptTitle}</h3>
+            <div className="rounded-3xl border border-[#d98b3c]/30 bg-[#18110c] px-5 py-6 text-center text-[#f3ebe1] shadow-2xl">
+              <div className="mb-1 flex items-center justify-center gap-2">
+                <TeaCupEmblem className="h-8 w-8" />
+                <h3 className="text-xl font-bold tracking-tight">
+                  {lang === 'bn' ? 'চা চক্র' : 'Cha Chokro'}
+                </h3>
+              </div>
+              <p className="mb-4 text-xs text-[#a39284]">{copy.receiptSubtitle}</p>
 
-            <div className={`mb-4 rounded-2xl border border-dashed border-[#d98b3c]/35 px-4 py-3 text-left text-xs space-y-2 ${t.inputBg}`}>
-              <div className="flex items-center justify-between gap-2">
-                <span className={t.muted}>{copy.receiptTime}</span>
-                <span className="font-semibold">{copy.receiptMin(fmtNum(receiptDurationMin))}</span>
+              <div className="border-t border-[#d98b3c]/20 pt-4 pb-4 space-y-2.5 text-[13px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#c9b8a9]">{copy.receiptTime}</span>
+                  <span className="font-semibold">{copy.receiptMin(fmtNum(receiptDurationMin))}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#c9b8a9]">{copy.receiptTea}</span>
+                  <span className="font-semibold">{copy.receiptCups(fmtNum(sessionStats.cups || 1))}</span>
+                </div>
+                {Object.entries(sessionStats.snacks || {}).length > 0 ? (
+                  Object.entries(sessionStats.snacks || {}).map(([name, count]) => (
+                    <div key={name} className="flex items-center justify-between gap-2">
+                      <span className="text-[#c9b8a9]">{name}</span>
+                      <span className="font-semibold">
+                        {fmtNum(count)}{lang === 'bn' ? 'টি' : 'x'}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#c9b8a9]">{copy.receiptSnack}</span>
+                    <span className="font-semibold">{copy.receiptOnlyTea}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#c9b8a9]">{copy.receiptGuests}</span>
+                  <span className="font-semibold">{copy.receiptPeople(fmtNum(receiptGuestsCount))}</span>
+                </div>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className={t.muted}>{copy.receiptTea}</span>
-                <span className="font-semibold">
-                  {copy.receiptCups(fmtNum(sessionStats.cups || 1))}
-                </span>
-              </div>
-              <div className="flex items-start justify-between gap-2">
-                <span className={t.muted}>{copy.receiptSnack}</span>
-                <span className="text-right font-semibold">
-                  {receiptSnackList || copy.receiptOnlyTea}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className={t.muted}>{copy.receiptGuests}</span>
-                <span className="font-semibold">{copy.receiptPeople(fmtNum(receiptGuestsCount))}</span>
-              </div>
-              <div className="pt-2 border-t border-dashed border-current/15 text-center text-[11px] font-medium text-[#d98b3c]">
-                {copy.receiptThanks}
+
+              <div className="border-t border-[#d98b3c]/20 pt-3.5">
+                <div className="flex items-center justify-between text-sm font-bold">
+                  <span>{copy.receiptTotalBill}</span>
+                  <span className="text-[#e5a663]">{copy.receiptZeroTaka}</span>
+                </div>
+
+                <p className="mt-4 text-[13px] italic text-[#e5a663]">
+                  {copy.receiptQuote}
+                </p>
+                <p className="mt-2 text-[11px] tracking-wide text-[#c9b8a9]">
+                  chachokro.vercel.app
+                </p>
               </div>
             </div>
 
-            <div className="flex gap-2">
-              <button
-                onClick={() => {
-                  setShowEndChatModal(false);
-                  handleBackToHomeDirect();
-                }}
-                className={`flex-1 rounded-full py-2.5 text-xs font-semibold transition ${t.inputBg}`}
-              >
-                {copy.homeBtn}
-              </button>
-              <button
-                onClick={() => {
-                  setShowEndChatModal(false);
-                  setRefillTea(me?.tea || selectedTea || 'দুধ চা');
-                  setRefillSnack(null);
-                  setShowNewTableTeaModal(true);
-                }}
-                className="flex-1 rounded-full bg-[#d98b3c] py-2.5 text-xs font-semibold text-[#110d0a] transition hover:bg-[#e59a4d]"
-              >
-                {copy.newTableBtn}
-              </button>
-            </div>
+            <button
+              onClick={handleDownloadReceipt}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#d98b3c] py-3 text-sm font-bold text-[#110d0a] shadow-[0_6px_24px_rgba(217,139,60,0.3)] transition hover:bg-[#e59a4d] active:scale-[0.98]"
+            >
+              <DownloadIcon className="h-4 w-4" />
+              <span>{copy.receiptSaveBtn}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setShowEndChatModal(false);
+                handleBackToHomeDirect();
+              }}
+              className={`w-full rounded-2xl border border-white/10 py-2.5 text-xs font-semibold transition active:scale-[0.98] ${t.modalBg}`}
+            >
+              {copy.receiptGoHomeBtn}
+            </button>
           </div>
         </div>
       )}
