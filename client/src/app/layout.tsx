@@ -27,13 +27,14 @@ export const metadata: Metadata = {
     locale: "bn_BD",
     siteName: "চা চক্র",
     images: [
-      {
-        url: "/og-image.jpeg",
-        width: 1200,
-        height: 630,
-        alt: "চা চক্র — Cha Chokro",
-      },
-    ],
+  {
+    url: "/og-image.jpeg",
+    width: 1200,
+    height: 630,
+    type: "image/jpeg",
+    alt: "চা চক্র — Cha Chokro",
+  },
+],
   },
   twitter: {
     card: "summary_large_image",
