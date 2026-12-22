@@ -209,27 +209,27 @@ const UI_TEXT = {
 
 const SEAT_COLORS = {
   system: {
-    me: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70' }, // তুমি
+    me: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70', dot: 'bg-[#e5a663]' },
     guests: [
-      { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60' }, // সেজ গ্রিন
-      { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65' }, // ডাস্টি ব্লু
-      { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65' }  // টেরাকোটা
+      { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60', dot: 'bg-[#6ea88c]' },
+      { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65', dot: 'bg-[#7a9ec2]' },
+      { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65', dot: 'bg-[#cf7d72]' }
     ]
   },
   dark: {
-    me: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70' },
+    me: { text: 'text-[#e5a663]', border: 'border-[#d98b3c]/70', dot: 'bg-[#e5a663]' },
     guests: [
-      { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60' },
-      { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65' },
-      { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65' }
+      { text: 'text-[#6ea88c]', border: 'border-[#6ea88c]/60', dot: 'bg-[#6ea88c]' },
+      { text: 'text-[#7a9ec2]', border: 'border-[#7a9ec2]/65', dot: 'bg-[#7a9ec2]' },
+      { text: 'text-[#cf7d72]', border: 'border-[#cf7d72]/65', dot: 'bg-[#cf7d72]' }
     ]
   },
   light: {
-    me: { text: 'text-[#b86b24]', border: 'border-[#d98b3c]/80' },
+    me: { text: 'text-[#b86b24]', border: 'border-[#d98b3c]/80', dot: 'bg-[#d98b3c]' },
     guests: [
-      { text: 'text-[#3d7a5e]', border: 'border-[#3d7a5e]/70' },
-      { text: 'text-[#3f6991]', border: 'border-[#3f6991]/70' },
-      { text: 'text-[#a34f44]', border: 'border-[#a34f44]/70' }
+      { text: 'text-[#3d7a5e]', border: 'border-[#3d7a5e]/70', dot: 'bg-[#3d7a5e]' },
+      { text: 'text-[#3f6991]', border: 'border-[#3f6991]/70', dot: 'bg-[#3f6991]' },
+      { text: 'text-[#a34f44]', border: 'border-[#a34f44]/70', dot: 'bg-[#a34f44]' }
     ]
   }
 };
@@ -1934,6 +1934,9 @@ export default function ChaChokroPage() {
                         const count = voters.length;
                         const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
                         const isMyVote = me && voters.includes(me.seat);
+                        const voterNames = voters
+                          .map((s) => (me && s === me.seat ? copy.you : copy.guest(s)))
+                          .join(', ');
 
                         return (
                           <button
@@ -1953,13 +1956,26 @@ export default function ChaChokroPage() {
                               style={{ width: `${pct}%` }}
                             />
                             <div className="relative flex items-center justify-between gap-2">
-                              <span>
+                              <span className="truncate">
                                 {isMyVote ? '✓ ' : ''}
                                 {opt}
                               </span>
-                              <span className="text-[10.5px] opacity-80">
-                                {fmtNum(count)} ({fmtNum(pct)}%)
-                              </span>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {voters.length > 0 && (
+                                  <div className="flex items-center -space-x-1" title={voterNames}>
+                                    {voters.map((s) => (
+                                      <span
+                                        key={s}
+                                        className={`h-2 w-2 rounded-full ring-1 ring-black/25 ${getSeatColor(theme, s, me?.seat).dot}`}
+                                        aria-label={me && s === me.seat ? copy.you : copy.guest(s)}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                                <span className="text-[10.5px] opacity-80">
+                                  {fmtNum(count)} ({fmtNum(pct)}%)
+                                </span>
+                              </div>
                             </div>
                           </button>
                         );
