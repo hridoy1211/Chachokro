@@ -1,3 +1,4 @@
+
 # Cha Chokro (চা চক্র)
 
 Grab a cup of tea, sit with three strangers, and just talk. No sign-ups, no usernames, and nothing gets saved.
@@ -10,7 +11,22 @@ In Bangladesh, the best conversations usually happen at a roadside tea stall (*t
 You open the link, pick your tea, and land at a table with up to 3 other people. Chat for a while, vote on silly polls, refill your cup when it runs out, and when you leave, the whole chat is gone.
 
 ## Screenshots
-<!-- Mobile screenshots coming soon -->
+### Desktop View
+<p align="center">
+  <img width="48%" alt="desk1" src="https://github.com/user-attachments/assets/e75fd2ca-33e7-4a53-913b-9557e75f6bb0" />
+  <img width="48%" alt="desk2" src="https://github.com/user-attachments/assets/6175f5a8-4f23-49ba-962f-01e06745e894" />
+</p>
+<p align="center">
+  <img width="48%" alt="desk3" src="https://github.com/user-attachments/assets/614c77f9-a14c-4739-8796-4e98050dc6bb" />
+  <img width="48%" alt="desk4" src="https://github.com/user-attachments/assets/553b7491-1bcb-4ae6-91e0-a7fb3781eb9b" />
+</p>
+
+### Mobile View
+<p align="center">
+  <img width="250" alt="mobile1" src="https://github.com/user-attachments/assets/ab1af907-1a52-4972-942a-56c8d3d4995d" />
+  &nbsp;&nbsp;&nbsp;
+  <img width="250" alt="mobile2" src="https://github.com/user-attachments/assets/636acb08-879d-443c-be44-356254dec2be" />
+</p>
 
 ## Cool stuff inside
 * **4-seat tables:** Small enough to feel like a real hangout, not a noisy crowd. Everyone gets their own soft border and label color so you never lose track of who said what.
