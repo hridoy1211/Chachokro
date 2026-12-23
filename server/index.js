@@ -34,7 +34,7 @@ const io = new Server(server, {
 // ========================
 const MAX_SEATS = 4;
 const OFFLINE_CLEANUP_MS = 4 * 60 * 1000; // ৪ মিনিট টানা অফলাইন থাকলে চুপচাপ সিট খালি হবে
-const VALID_SNACKS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট'];
+const VALID_SNACKS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট', 'পাউরুটি', 'পান'];
 
 const tables = new Map();
 const tableTopicDecks = new Map();
