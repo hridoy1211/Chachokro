@@ -6,7 +6,7 @@ import { io } from 'socket.io-client';
 
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
 const TEA_OPTIONS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
-const SNACK_OPTIONS = const SNACK_OPTIONS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট', 'পাউরুটি', 'পান'];
+const SNACK_OPTIONS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট', 'পাউরুটি', 'পান'];
 const NO_SNACK_LABEL = 'আর কিছু না মামা';
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '☕'];
 
@@ -2673,12 +2673,97 @@ export default function ChaChokroPage() {
                   </button>
                 </div>
 
+                {/* + বাটন ড্রয়ার (ভুল টাচ এড়ানোর জন্য বড় ও ফাঁকা পিল বাটন) */}
+        {showActionDrawer && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`mx-3 mb-2 rounded-2xl border p-3 shadow-xl ${t.menuBg}`}
+          >
+            {drawerView === 'menu' ? (
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => handleIcebreaker('topic')}
+                    className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
+                  >
+                    <BulbIcon className="h-4 w-4 text-[#d98b3c]" />
+                    <span>{copy.drawerTopic}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => handleIcebreaker('poll')}
+                    className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
+                  >
+                    <PollIcon className="h-4 w-4 text-[#d98b3c]" />
+                    <span>{copy.drawerPoll}</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => setDrawerView('refill')}
+                  className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-xs font-bold transition active:scale-[0.98] ${
+                    teaFinished
+                      ? 'bg-[#d98b3c] text-[#110d0a] shadow-[0_4px_16px_rgba(217,139,60,0.35)]'
+                      : `${t.inputBg} border border-[#d98b3c]/35 text-[#d98b3c]`
+                  }`}
+                >
+                  <MiniCupIcon className="h-4 w-4" />
+                  <span>{teaFinished ? copy.drawerRefill : copy.drawerSnackOnly}</span>
+                </button>
+              </div>
+            ) : (
+              <div>
+                <div className="mb-2.5 flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#d98b3c]">
+                    {teaFinished ? copy.refillTitle : copy.drawerSnackOnly}
+                  </span>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setShowActionDrawer(false);
+                      setDrawerView('menu');
+                    }}
+                    className={`rounded-full p-1 ${t.muted}`}
+                  >
+                    <CloseIcon />
+                  </button>
+                </div>
+
+                <div className="mb-2 grid grid-cols-4 gap-1.5">
+                  {TEA_OPTIONS.map((teaName) => (
+                    <button
+                      key={teaName}
+                      type="button"
+                      disabled={!teaFinished}
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        if (teaFinished) setRefillTea(teaName);
+                      }}
+                      className={`rounded-full py-2 text-[11px] font-medium transition ${
+                        !teaFinished ? 'opacity-45 cursor-not-allowed' : ''
+                      } ${
+                        refillTea === teaName
+                          ? t.optionActive
+                          : `${t.inputBg} ${t.muted} border border-current/10`
+                      }`}
+                    >
+                      {teaName}
+                    </button>
+                  ))}
+                </div>
+
                 {!teaFinished && (
                   <p className={`mb-2 text-[10.5px] ${t.muted}`}>{copy.teaStillHotNote}</p>
                 )}
 
                 <p className={`mb-1.5 text-[10.5px] ${t.muted}`}>{copy.snackPrompt}</p>
-                <div className="mb-1.5 grid grid-cols-4 gap-1.5">
+                <div className="mb-1.5 grid grid-cols-3 gap-1.5">
                   {SNACK_OPTIONS.map((snack) => (
                     <button
                       key={snack}
@@ -2687,7 +2772,7 @@ export default function ChaChokroPage() {
                       onClick={() => setRefillSnack(snack)}
                       className={`rounded-full py-1.5 text-[11px] font-medium transition ${
                         refillSnack === snack
-                          ? 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/70'
+                          ? t.optionActive
                           : `${t.inputBg} ${t.muted} border border-current/10`
                       }`}
                     >
@@ -2703,7 +2788,7 @@ export default function ChaChokroPage() {
                     onClick={() => setRefillSnack(null)}
                     className={`flex-1 rounded-full py-2 text-[11px] font-medium transition ${
                       refillSnack === null
-                        ? 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/60'
+                        ? t.optionActive
                         : `${t.inputBg} ${t.muted} border border-current/10`
                     }`}
                   >
@@ -2722,6 +2807,10 @@ export default function ChaChokroPage() {
                     {copy.confirmRefill}
                   </button>
                 </div>
+              </div>
+            )}
+          </div>
+        )}
               </div>
             )}
           </div>
