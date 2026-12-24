@@ -1973,25 +1973,23 @@ export default function ChaChokroPage() {
             </div>
 
             <h1
-              className={`font-bold leading-[1.28] tracking-tight mb-2.5 ${
+              className={`min-h-[60px] sm:min-h-[64px] flex flex-col justify-center font-bold leading-[1.28] tracking-tight mb-2.5 ${
                 lang === 'en'
-                  ? 'text-[20px] sm:text-[22px]'
-                  : 'text-[23px] sm:text-[25px]'
+                  ? 'text-[18px] sm:text-[21px]'
+                  : 'text-[22px] sm:text-[25px]'
               }`}
             >
-              {copy.heroLine1}
-              <br />
-              {copy.heroLine2}
+              <span>{copy.heroLine1}</span>
+              <span>{copy.heroLine2}</span>
             </h1>
 
             <p
-              className={`leading-snug mb-3.5 ${t.muted} ${
-                lang === 'en' ? 'text-[12px] sm:text-[12.5px]' : 'text-[13px]'
+              className={`min-h-[36px] sm:min-h-[38px] flex flex-col justify-center leading-snug mb-3.5 ${t.muted} ${
+                lang === 'en' ? 'text-[11px] sm:text-[12.5px]' : 'text-[13px]'
               }`}
             >
-              {copy.heroSub1}
-              <br />
-              {copy.heroSub2}
+              <span>{copy.heroSub1}</span>
+              <span>{copy.heroSub2}</span>
             </p>
 
             <div className={`inline-flex items-center gap-2 text-xs font-medium mb-3.5 ${t.muted}`}>
