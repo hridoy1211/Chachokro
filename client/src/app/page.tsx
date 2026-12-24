@@ -41,6 +41,13 @@ const UI_TEXT = {
     noLogin: 'কোনো লগইন বা প্রোফাইল নেই।',
     online: (n) => `${n} জন অনলাইনে`,
     joinBtn: 'টেবিলে বসুন',
+    brandTitle: 'চা চক্র',
+    heroLine1: 'চায়ে চুমুক, অচেনা মন,',
+    heroLine2: 'জমুক আড্ডা সারাক্ষণ।',
+    heroSub1: 'তিনজন অপরিচিত মানুষ। এক টেবিল।',
+    heroSub2: 'এক কাপ চা। পরিচয় ছাড়াই জমুক গল্প।',
+    maxGuests: 'সর্বোচ্চ ৪ জনের আড্ডা',
+    homeFooter: 'লগইন নেই · সাময়িক চ্যাট',
     zeroHistory: 'জিরো হিস্ট্রি',
     tempChat: 'সাময়িক চ্যাট',
     nextBtn: 'অন্য টেবিল',
@@ -136,6 +143,13 @@ const UI_TEXT = {
     noLogin: 'No login or profile needed.',
     online: (n) => `${n} online`,
     joinBtn: 'Join Table',
+    brandTitle: 'Cha Chokro',
+    heroLine1: 'Sip some tea, meet a stranger,',
+    heroLine2: 'let the adda flow.',
+    heroSub1: 'Three strangers. One table.',
+    heroSub2: 'A cup of tea. Stories without names.',
+    maxGuests: 'Up to 4 guests per table',
+    homeFooter: 'No login · Temporary chat',
     zeroHistory: 'Zero History',
     tempChat: 'Temporary Chat',
     nextBtn: 'Next',
@@ -285,6 +299,7 @@ const THEMES = {
     sysChip: 'bg-[#1d1712] text-[#a39284] border border-white/[0.05]',
     modalBg: 'bg-[#19130f] text-[#f3ebe1] border border-white/[0.08]',
     optionActive: 'bg-[#2a1f16] text-[#e5a663] border border-[#d98b3c]/70',
+    accentText: 'text-[#d98b3c]',
     hintBox: 'bg-[#2a1f16] text-[#e5a663] border-[#d98b3c]/65',
     hintArrow: 'bg-[#2a1f16] border-[#d98b3c]/65'
   },
@@ -304,6 +319,7 @@ const THEMES = {
     sysChip: 'bg-[#e8e0d4] text-[#55473b] border border-[#1f1914]/8',
     modalBg: 'bg-[#ffffff] text-[#1f1914] border border-[#1f1914]/12',
     optionActive: 'bg-[#f5e3cc] text-[#9a5315] border border-[#d98b3c]/80',
+    accentText: 'text-[#b86b24]',
     hintBox: 'bg-[#f7ead9] text-[#8f4c12] border-[#d98b3c]/75 shadow-md',
     hintArrow: 'bg-[#f7ead9] border-[#d98b3c]/75'
   },
@@ -323,6 +339,7 @@ const THEMES = {
     sysChip: 'bg-[#15151c] text-[#9b9ba6] border border-white/[0.06]',
     modalBg: 'bg-[#121218] text-[#f4f1ed] border border-white/[0.08]',
     optionActive: 'bg-[#261c14] text-[#e5a663] border border-[#d98b3c]/65',
+    accentText: 'text-[#d98b3c]',
     hintBox: 'bg-[#1e1712] text-[#e5a663] border-[#d98b3c]/55',
     hintArrow: 'bg-[#1e1712] border-[#d98b3c]/55'
   }
@@ -523,35 +540,22 @@ const SunIcon = ({ className = 'h-4 w-4' }) => (
   </svg>
 );
 
-const TeaCupEmblem = ({ className = 'h-11 w-11' }) => (
-  <svg viewBox="0 0 48 48" fill="none" className={className}>
-    <path
-      d="M16 11c0 2.5 2 2.5 2 5M24 9c0 2.5 2 2.5 2 5M32 11c0 2.5 2 2.5 2 5"
-      stroke="#d98b3c"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      opacity="0.7"
-    />
-    <path
-      d="M10 19h22v10c0 6.075-4.925 11-11 11s-11-4.925-11-11V19Z"
-      fill="url(#cupGrad)"
-      stroke="#e3a05b"
-      strokeWidth="1.5"
-    />
-    <path
-      d="M32 21h4a5 5 0 0 1 0 10h-4"
-      stroke="#e3a05b"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-    />
-    <ellipse cx="21" cy="19" rx="11" ry="2.6" fill="#4a2c16" stroke="#e3a05b" strokeWidth="1.2" />
-    <path d="M8 42h26" stroke="#d98b3c" strokeWidth="2.2" strokeLinecap="round" opacity="0.55" />
-    <defs>
-      <linearGradient id="cupGrad" x1="10" y1="19" x2="32" y2="40" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#d98b3c" />
-        <stop offset="1" stopColor="#8c4e1f" />
-      </linearGradient>
-    </defs>
+const TeaCupEmblem = ({ className = 'h-10 w-10' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <line x1="7" y1="3" x2="7" y2="5.5" />
+    <line x1="11" y1="2" x2="11" y2="5.5" />
+    <line x1="15" y1="3" x2="15" y2="5.5" />
+    <path d="M5 9h12v6.5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5V9Z" />
+    <path d="M17 10.5h1.5a2.8 2.8 0 0 1 0 5.6H17" />
+  </svg>
+);
+
+const UsersIcon = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="3.5" />
+    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+    <path d="M16 3.13a3.5 3.5 0 0 1 0 6.74" />
   </svg>
 );
 
@@ -1960,37 +1964,34 @@ export default function ChaChokroPage() {
           </div>
 
           {/* মূল হোম কার্ড */}
-          <div className={`w-full rounded-[28px] border px-6 py-8 sm:px-8 sm:py-9 flex flex-col items-center text-center shadow-[0_20px_60px_rgba(0,0,0,0.4)] ${t.cardBg}`}>
-            <div className="flex items-center justify-center gap-3 mb-7">
-              <TeaCupEmblem className="h-12 w-12 shrink-0" />
-              <div className="flex flex-col items-start justify-center leading-none">
-                <span className="text-[26px] font-bold tracking-tight leading-tight">
-                  চা চক্র
-                </span>
-                <span className="text-[11px] font-medium tracking-[0.14em] uppercase text-[#d98b3c]/85 mt-0.5">
-                  Cha Chokro
-                </span>
-              </div>
+          <div className={`w-full rounded-[28px] border px-6 py-8 sm:px-8 sm:py-9 flex flex-col items-center text-center shadow-[0_20px_60px_rgba(0,0,0,0.35)] ${t.cardBg}`}>
+            <div className="flex flex-col items-center justify-center mb-6">
+              <TeaCupEmblem className={`h-10 w-10 mb-2 ${t.accentText}`} />
+              <span className="text-[19px] font-bold tracking-tight leading-tight">
+                {copy.brandTitle}
+              </span>
             </div>
 
-            <h1 className="text-[26px] sm:text-[29px] font-bold leading-[1.3] tracking-tight mb-2.5">
-              চায়ে চুমুক, অচেনা মন,
+            <h1 className="text-[25px] sm:text-[28px] font-bold leading-[1.32] tracking-tight mb-3.5">
+              {copy.heroLine1}
               <br />
-              জমুক আড্ডা সারাক্ষণ।
+              {copy.heroLine2}
             </h1>
 
-            <p className={`text-sm mb-5 ${t.muted}`}>
-              {copy.noLogin}
+            <p className={`text-[13.5px] leading-relaxed mb-5 ${t.muted}`}>
+              {copy.heroSub1}
+              <br />
+              {copy.heroSub2}
             </p>
 
-            <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[#d98b3c]/15 text-xs mb-5 ${t.inputBg}`}>
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{copy.online(fmtNum(onlineCount))}</span>
+            <div className={`inline-flex items-center gap-2 text-xs font-medium mb-6 ${t.muted}`}>
+              <UsersIcon className={`h-4 w-4 ${t.accentText}`} />
+              <span>{copy.maxGuests}</span>
             </div>
 
             <button
               onClick={handleJoinTable}
-              className="w-full py-3.5 rounded-full bg-[#d98b3c] hover:bg-[#e59a4d] text-[#110d0a] font-bold text-base shadow-[0_6px_24px_rgba(217,139,60,0.25)] active:scale-[0.98] transition-all cursor-pointer mb-5"
+              className="w-full py-3.5 rounded-full bg-[#d98b3c] hover:bg-[#e59a4d] text-[#110d0a] font-bold text-base shadow-[0_6px_24px_rgba(217,139,60,0.25)] active:scale-[0.98] transition-all cursor-pointer mb-4"
             >
               {copy.joinBtn}
             </button>
@@ -2015,13 +2016,8 @@ export default function ChaChokroPage() {
               })}
             </div>
 
-            <div className={`w-full pt-4 border-t border-current/10 flex items-center justify-center gap-3 text-[11px] ${t.muted}`}>
-              <span className="inline-flex items-center gap-1">
-                <LockIcon className="h-3 w-3 text-[#d98b3c]" />
-                {copy.zeroHistory}
-              </span>
-              <span className="h-1 w-1 rounded-full bg-current opacity-30" />
-              <span>✓ {copy.tempChat}</span>
+            <div className={`w-full pt-4 border-t border-current/10 flex items-center justify-center text-[11.5px] ${t.muted}`}>
+              <span>{copy.homeFooter}</span>
             </div>
           </div>
         </div>
@@ -2091,9 +2087,9 @@ export default function ChaChokroPage() {
         {/* টপ হেডার */}
         <header className={`relative z-30 flex items-center justify-between border-b px-3.5 py-2.5 ${t.headerBg}`}>
           <div className="flex items-center gap-2.5">
-            <TeaCupEmblem className="h-8 w-8" />
+            <TeaCupEmblem className={`h-7 w-7 ${t.accentText}`} />
             <div className="flex flex-col leading-tight">
-              <h1 className="text-[15px] font-bold">চা চক্র</h1>
+              <h1 className="text-[15px] font-bold">{copy.brandTitle}</h1>
               <span className={`flex items-center gap-1.5 text-[10px] ${t.muted}`}>
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 {copy.online(fmtNum(onlineCount))}
@@ -3019,9 +3015,9 @@ export default function ChaChokroPage() {
               className={`rounded-3xl border px-5 py-6 text-center shadow-2xl ${t.cardBg}`}
             >
               <div className="mb-1 flex items-center justify-center gap-2">
-                <TeaCupEmblem className="h-8 w-8" />
+                <TeaCupEmblem className={`h-7 w-7 ${t.accentText}`} />
                 <h3 className="text-xl font-bold tracking-tight">
-                  {lang === 'bn' ? 'চা চক্র' : 'Cha Chokro'}
+                  {copy.brandTitle}
                 </h3>
               </div>
               <p className={`mb-4 text-xs ${t.muted}`}>{copy.receiptSubtitle}</p>
@@ -3105,7 +3101,7 @@ export default function ChaChokroPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-2 flex justify-center">
-              <TeaCupEmblem className="h-10 w-10" />
+              <TeaCupEmblem className={`h-9 w-9 ${t.accentText}`} />
             </div>
             <h3 className="mb-1 text-base font-bold">{copy.newTableTeaTitle}</h3>
             <p className={`mb-4 text-xs ${t.muted}`}>{copy.newTableTeaDesc}</p>
