@@ -1508,11 +1508,20 @@ export default function ChaChokroPage() {
     }
   };
 
+  const focusInputForReply = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    if (typeof document !== 'undefined' && document.activeElement === el) {
+      el.blur();
+    }
+    el.focus();
+  };
+
   const handleTouchEnd = (msg) => {
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
     if (swipingMsgId === msg.id && Math.abs(swipeOffset) >= 46) {
       setReplyTo(msg);
-      textareaRef.current?.focus();
+      focusInputForReply();
     }
     setSwipingMsgId(null);
     setSwipeOffset(0);
@@ -2764,11 +2773,14 @@ export default function ChaChokroPage() {
                           <span>{copy.copyBtn}</span>
                         </button>
                         <button
+                          onPointerDown={(e) => e.preventDefault()}
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
                             setReplyTo(msg);
                             setActiveMsgMenu(null);
                             setMsgMoreMenuId(null);
                             setEmojiPickerMsgId(null);
+                            focusInputForReply();
                           }}
                           className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#d98b3c] transition hover:bg-[#d98b3c]/15"
                         >
