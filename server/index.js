@@ -38,7 +38,13 @@ const MAX_MESSAGE_LENGTH = 500;
 const OFFLINE_CLEANUP_MS = 4 * 60 * 1000; // ৪ মিনিট টানা অফলাইন থাকলে চুপচাপ সিট খালি হবে
 const VALID_TEAS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
 const VALID_SNACKS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট', 'পাউরুটি', 'পান'];
-const VALID_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '😡', '☕'];
+
+function isValidEmoji(str) {
+  if (typeof str !== 'string') return false;
+  const trimmed = str.trim();
+  if (!trimmed || trimmed.length > 16) return false;
+  return /\p{Extended_Pictographic}/u.test(trimmed);
+}
 
 const tables = new Map();
 const tableMessages = new Map();
@@ -697,7 +703,8 @@ io.on('connection', (socket) => {
   socket.on('toggle_reaction', ({ messageId, emoji } = {}) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
     if (isRateLimited('interact', 3000, 10)) return;
-    if (typeof messageId !== 'string' || !VALID_REACTIONS.includes(emoji)) return;
+    if (typeof messageId !== 'string' || !isValidEmoji(emoji)) return;
+    const cleanEmoji = emoji.trim();
     const members = tables.get(currentTableId);
     const user = members.find((m) => m.id === socket.id);
     if (!user) return;
@@ -707,14 +714,14 @@ io.on('connection', (socket) => {
       const targetMsg = history.find((m) => m.id === messageId);
       if (targetMsg) {
         const currentReactions = { ...(targetMsg.reactions || {}) };
-        const seatsForEmoji = currentReactions[emoji] ? [...currentReactions[emoji]] : [];
+        const seatsForEmoji = currentReactions[cleanEmoji] ? [...currentReactions[cleanEmoji]] : [];
         if (seatsForEmoji.includes(user.seat)) {
           const filtered = seatsForEmoji.filter((s) => s !== user.seat);
-          if (filtered.length === 0) delete currentReactions[emoji];
-          else currentReactions[emoji] = filtered;
+          if (filtered.length === 0) delete currentReactions[cleanEmoji];
+          else currentReactions[cleanEmoji] = filtered;
         } else {
           seatsForEmoji.push(user.seat);
-          currentReactions[emoji] = seatsForEmoji;
+          currentReactions[cleanEmoji] = seatsForEmoji;
         }
         targetMsg.reactions = currentReactions;
       }
@@ -722,7 +729,7 @@ io.on('connection', (socket) => {
 
     io.to(currentTableId).emit('reaction_updated', {
       messageId,
-      emoji,
+      emoji: cleanEmoji,
       seat: user.seat
     });
   });

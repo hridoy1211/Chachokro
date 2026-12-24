@@ -2,13 +2,45 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { io } from 'socket.io-client';
+
+const EmojiPicker = dynamic(() => import('emoji-picker-react'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[260px] w-[280px] items-center justify-center text-xs opacity-70">
+      Loading emojis...
+    </div>
+  )
+});
 
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
 const TEA_OPTIONS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
 const SNACK_OPTIONS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট', 'পাউরুটি', 'পান'];
 const NO_SNACK_LABEL = 'আর কিছু না মামা';
-const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡', '☕'];
+const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢'];
+
+const TEA_LABELS_EN = {
+  'দুধ চা': 'Milk Tea',
+  'রং চা': 'Black Tea',
+  'মালাই চা': 'Malai Tea',
+  'লেবু চা': 'Lemon Tea'
+};
+
+const SNACK_LABELS_EN = {
+  'বিস্কুট': 'Biscuit',
+  'টোস্ট': 'Toast',
+  'সিঙ্গারা': 'Singara',
+  'সিগারেট': 'Cigarette',
+  'পাউরুটি': 'Bread',
+  'পান': 'Paan'
+};
+
+const fmtItem = (name, lang) => {
+  if (!name) return name;
+  if (lang !== 'en') return name;
+  return TEA_LABELS_EN[name] || SNACK_LABELS_EN[name] || name;
+};
 
 const SESSION_KEY = 'chachokro_session';
 const MESSAGES_KEY = 'chachokro_messages';
@@ -16,6 +48,7 @@ const TEA_STATE_KEY = 'chachokro_tea_state';
 const STATS_KEY = 'chachokro_stats';
 const THEME_KEY = 'chachokro_theme';
 const MUTE_KEY = 'chachokro_muted';
+const NOTIF_KEY = 'chachokro_notif';
 const LANG_KEY = 'chachokro_lang';
 const CLIENT_ID_KEY = 'chachokro_client_id';
 const LAST_ACTIVE_KEY = 'chachokro_last_active';
@@ -55,6 +88,10 @@ const UI_TEXT = {
     sound: 'সাউন্ড',
     soundOn: 'চালু',
     soundOff: 'বন্ধ',
+    notifications: 'নোটিফিকেশন',
+    hideGuest: (s) => `অতিথি ${s}-কে লুকান`,
+    unhideGuest: (s) => `অতিথি ${s}-কে দেখুন`,
+    hiddenShort: 'লুকানো',
     endChat: 'আড্ডা শেষ',
     theme: 'থিম',
     language: 'ভাষা',
@@ -75,7 +112,7 @@ const UI_TEXT = {
     refillTitle: 'আরেক কাপ চা নেবে?',
     confirmRefill: 'অর্ডার দাও',
     connecting: 'সার্ভারের সাথে সংযুক্ত হচ্ছে...',
-    waiting: 'আরও কেউ এসে বসলেই আড্ডা শুরু হবে...',
+    waiting: 'আপনি প্রথমে বসেছেন। আরও ৩টা চেয়ার খালি আছে ☕',
     reply: 'রিপ্লাই',
     copyBtn: 'কপি',
     copiedToast: 'মেসেজ কপি হয়েছে',
@@ -157,6 +194,10 @@ const UI_TEXT = {
     sound: 'Sound',
     soundOn: 'On',
     soundOff: 'Off',
+    notifications: 'Notifications',
+    hideGuest: (s) => `Hide Guest ${s}`,
+    unhideGuest: (s) => `Unhide Guest ${s}`,
+    hiddenShort: 'Hidden',
     endChat: 'End Chat',
     theme: 'Theme',
     language: 'Language',
@@ -168,7 +209,7 @@ const UI_TEXT = {
     teaChange: 'Change tea:',
     snackPrompt: 'Something on the side?',
     noSnack: 'Nothing else, Mama',
-    drawerTopic: 'Icebreaker Topic',
+    drawerTopic: 'Adda Topic',
     drawerPoll: 'Live Poll',
     drawerRefill: 'Refill Tea & Snack',
     drawerSnackOnly: 'Tea & Snack',
@@ -177,7 +218,7 @@ const UI_TEXT = {
     refillTitle: 'Another cup of tea?',
     confirmRefill: 'Order Now',
     connecting: 'Connecting to server...',
-    waiting: 'Chat will start once someone joins...',
+    waiting: "You're first at the table. 3 more chairs are open ☕",
     reply: 'Reply',
     copyBtn: 'Copy',
     copiedToast: 'Message copied',
@@ -726,6 +767,7 @@ export default function ChaChokroPage() {
   const clickTimerRef = useRef(null);
   const awayTimerRef = useRef(null);
   const isMutedRef = useRef(false);
+  const notifEnabledRef = useRef(false);
   const langRef = useRef('bn');
   const isKeyboardOpenRef = useRef(false);
 
@@ -755,6 +797,10 @@ export default function ChaChokroPage() {
   const [inputText, setInputText] = useState('');
   const [replyTo, setReplyTo] = useState(null);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
+  const [msgMoreMenuId, setMsgMoreMenuId] = useState(null);
+  const [emojiPickerMsgId, setEmojiPickerMsgId] = useState(null);
+  const [hiddenSeats, setHiddenSeats] = useState([]);
+  const [seatMenuFor, setSeatMenuFor] = useState(null);
   const [expandedSeenMsgId, setExpandedSeenMsgId] = useState(null);
   const [expandedReactionKey, setExpandedReactionKey] = useState(null);
   const [isPageVisible, setIsPageVisible] = useState(true);
@@ -775,6 +821,7 @@ export default function ChaChokroPage() {
   const [theme, setTheme] = useState('system');
   const [lang, setLang] = useState('bn');
   const [isMuted, setIsMuted] = useState(false);
+  const [notifEnabled, setNotifEnabled] = useState(false);
   const [teaFinished, setTeaFinished] = useState(false);
   const [teaProgress, setTeaProgress] = useState(100);
   const [hasSentFirstMsg, setHasSentFirstMsg] = useState(false);
@@ -791,6 +838,10 @@ export default function ChaChokroPage() {
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
+
+  useEffect(() => {
+    notifEnabledRef.current = notifEnabled;
+  }, [notifEnabled]);
 
   useEffect(() => {
     langRef.current = lang;
@@ -812,6 +863,11 @@ export default function ChaChokroPage() {
 
       const savedMute = localStorage.getItem(MUTE_KEY);
       if (savedMute === 'true') setIsMuted(true);
+
+      const savedNotif = localStorage.getItem(NOTIF_KEY);
+      if (savedNotif === 'true' && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        setNotifEnabled(true);
+      }
 
       const savedLang = localStorage.getItem(LANG_KEY);
       if (savedLang === 'bn' || savedLang === 'en') setLang(savedLang);
@@ -840,6 +896,29 @@ export default function ChaChokroPage() {
       } catch (e) {}
       return next;
     });
+  };
+
+  const toggleNotif = async () => {
+    if (notifEnabled) {
+      setNotifEnabled(false);
+      try {
+        localStorage.setItem(NOTIF_KEY, 'false');
+      } catch (e) {}
+      return;
+    }
+
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    let perm = Notification.permission;
+    if (perm === 'default') {
+      try {
+        perm = await Notification.requestPermission();
+      } catch (e) {}
+    }
+    const granted = perm === 'granted';
+    setNotifEnabled(granted);
+    try {
+      localStorage.setItem(NOTIF_KEY, String(granted));
+    } catch (e) {}
   };
 
  const touchSessionActivity = () => {
@@ -934,7 +1013,7 @@ export default function ChaChokroPage() {
       setTeaProgress(0);
       saveTeaState({ finished: true, startedAt: Date.now() - TEA_DURATION_MS });
       if (!isMutedRef.current) playSoftTone('tea');
-      if (typeof document !== 'undefined' && document.hidden) {
+      if (notifEnabledRef.current && typeof document !== 'undefined' && document.hidden) {
         showSingleNotification('চা চক্র', UI_TEXT[langRef.current].notifTea, 'chachokro-tea');
       }
     }, Math.max(0, remainingMs));
@@ -1081,6 +1160,10 @@ export default function ChaChokroPage() {
         setMessages(Array.isArray(history) ? history : []);
         setReplyTo(null);
         setActiveMsgMenu(null);
+        setMsgMoreMenuId(null);
+        setEmojiPickerMsgId(null);
+        setHiddenSeats([]);
+        setSeatMenuFor(null);
         setExpandedSeenMsgId(null);
         setExpandedReactionKey(null);
         setHasSentFirstMsg(false);
@@ -1186,7 +1269,9 @@ export default function ChaChokroPage() {
       }
       if (typeof document !== 'undefined' && document.hidden) {
         setUnreadCount((c) => c + 1);
-        showSingleNotification('চা চক্র', UI_TEXT[langRef.current].notifMsg, 'chachokro-msg');
+        if (notifEnabledRef.current) {
+          showSingleNotification('চা চক্র', UI_TEXT[langRef.current].notifMsg, 'chachokro-msg');
+        }
       }
     });
 
@@ -1448,12 +1533,6 @@ export default function ChaChokroPage() {
   };
 
   const handleJoinTable = () => {
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-      try {
-        Notification.requestPermission();
-      } catch (e) {}
-    }
-
     clearSession();
     const freshStats = createInitialStats(selectedTea, null, Date.now());
     setSessionStats(freshStats);
@@ -1491,6 +1570,10 @@ export default function ChaChokroPage() {
     setMessages([]);
     setReplyTo(null);
     setActiveMsgMenu(null);
+    setMsgMoreMenuId(null);
+    setEmojiPickerMsgId(null);
+    setHiddenSeats([]);
+    setSeatMenuFor(null);
     setTypingSeats([]);
     setUnstableSeats([]);
     setUnreadCount(0);
@@ -1593,6 +1676,8 @@ export default function ChaChokroPage() {
     if (!socketRef.current) return;
     socketRef.current.emit('toggle_reaction', { messageId, emoji });
     setActiveMsgMenu(null);
+    setMsgMoreMenuId(null);
+    setEmojiPickerMsgId(null);
   };
 
   const handleCopyMessage = async (text) => {
@@ -1615,6 +1700,15 @@ export default function ChaChokroPage() {
       copyToastTimerRef.current = setTimeout(() => setCopyToast(''), 1800);
     } catch (e) {}
     setActiveMsgMenu(null);
+    setMsgMoreMenuId(null);
+    setEmojiPickerMsgId(null);
+  };
+
+  const toggleHideSeat = (seatNum) => {
+    setHiddenSeats((prev) =>
+      prev.includes(seatNum) ? prev.filter((s) => s !== seatNum) : [...prev, seatNum]
+    );
+    setSeatMenuFor(null);
   };
 
   const openRefillDrawer = () => {
@@ -1764,7 +1858,7 @@ export default function ChaChokroPage() {
 
     if (snackRows) {
       snackRows.forEach(([name, count]) => {
-        drawRow(name, `${fmtNum(count)}${lang === 'bn' ? 'টি' : 'x'}`, y);
+        drawRow(fmtItem(name, lang), `${fmtNum(count)}${lang === 'bn' ? 'টি' : 'x'}`, y);
         y += 34;
       });
     } else {
@@ -1816,6 +1910,10 @@ export default function ChaChokroPage() {
     setMessages([]);
     setReplyTo(null);
     setActiveMsgMenu(null);
+    setMsgMoreMenuId(null);
+    setEmojiPickerMsgId(null);
+    setHiddenSeats([]);
+    setSeatMenuFor(null);
     setTypingSeats([]);
     setUnstableSeats([]);
     setUnreadCount(0);
@@ -1901,7 +1999,9 @@ export default function ChaChokroPage() {
     members.find((m) => m.seat === seatNum) || null
   );
 
-  const activeTypingSeats = typingSeats.filter((s) => members.some((m) => m.seat === s));
+  const activeTypingSeats = typingSeats.filter(
+    (s) => members.some((m) => m.seat === s) && !hiddenSeats.includes(s)
+  );
   const activeUnstableSeats = unstableSeats.filter((s) => members.some((m) => m.seat === s));
 
   // রসিদের (Exit Receipt) হিসাব
@@ -2035,7 +2135,7 @@ export default function ChaChokroPage() {
                         : `${t.inputBg} ${t.muted} border border-current/10`
                     }`}
                   >
-                    {tea}
+                    {fmtItem(tea, lang)}
                   </button>
                 );
               })}
@@ -2055,7 +2155,12 @@ export default function ChaChokroPage() {
     <div
       className={`flex h-[100dvh] w-full justify-center md:py-4 ${t.pageBg}`}
       onClick={() => {
-        if (activeMsgMenu) setActiveMsgMenu(null);
+        if (activeMsgMenu) {
+          setActiveMsgMenu(null);
+          setMsgMoreMenuId(null);
+          setEmojiPickerMsgId(null);
+        }
+        if (seatMenuFor) setSeatMenuFor(null);
         if (showActionDrawer) {
           setShowActionDrawer(false);
           setDrawerView('menu');
@@ -2165,6 +2270,20 @@ export default function ChaChokroPage() {
                     <span>{copy.sound}</span>
                   </span>
                   <span className="text-[10px] opacity-60">{isMuted ? copy.soundOff : copy.soundOn}</span>
+                </button>
+
+                <button
+                  onClick={toggleNotif}
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition hover:bg-[#d98b3c]/15"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    <span>{copy.notifications}</span>
+                  </span>
+                  <span className="text-[10px] opacity-60">{notifEnabled ? copy.soundOn : copy.soundOff}</span>
                 </button>
 
                 <button
@@ -2296,66 +2415,93 @@ export default function ChaChokroPage() {
                 );
               }
 
+              const isHiddenGuest = !isMe && hiddenSeats.includes(seatNum);
+
               return (
-                <button
-                  key={seatNum}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (isMe) openRefillDrawer();
-                  }}
-                  className="flex flex-col items-center gap-1 transition active:scale-95 focus:outline-none"
-                >
-                  <div
-                    className={`relative flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition ${
-                      isMe
-                        ? `bg-[#2a1f16] ${getSeatColor(theme, seatNum, me?.seat).text} ${getSeatColor(theme, seatNum, me?.seat).border} border`
-                        : `${t.inputBg} ${getSeatColor(theme, seatNum, me?.seat).text} ${getSeatColor(theme, seatNum, me?.seat).border} border ${
-                            user.online === false ? 'opacity-45' : ''
-                          }`
-                    }`}
+                <div key={seatNum} className="relative flex flex-col items-center">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isMe) {
+                        setSeatMenuFor(null);
+                        openRefillDrawer();
+                      } else {
+                        setSeatMenuFor((prev) => (prev === seatNum ? null : seatNum));
+                      }
+                    }}
+                    className="flex flex-col items-center gap-1 transition active:scale-95 focus:outline-none"
                   >
-                    {isMe ? copy.you : seatNum}
-                    {!isMe && (
-                      <span
-                        title={
-                          user.online === false
-                            ? 'Offline'
-                            : user.away
-                              ? 'Away'
-                              : 'Online'
-                        }
-                        className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ${
-                          theme === 'light'
-                            ? 'ring-[#eae2d6]'
-                            : theme === 'dark'
-                              ? 'ring-[#17171f]'
-                              : 'ring-[#1f1712]'
-                        } ${
-                          user.online === false
-                            ? 'bg-zinc-500'
-                            : user.away
-                              ? 'bg-amber-400'
-                              : 'bg-emerald-400'
-                        }`}
-                      />
+                    <div
+                      className={`relative flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition ${
+                        isMe
+                          ? `bg-[#2a1f16] ${getSeatColor(theme, seatNum, me?.seat).text} ${getSeatColor(theme, seatNum, me?.seat).border} border`
+                          : `${t.inputBg} ${getSeatColor(theme, seatNum, me?.seat).text} ${getSeatColor(theme, seatNum, me?.seat).border} border ${
+                              user.online === false || isHiddenGuest ? 'opacity-45' : ''
+                            }`
+                      }`}
+                    >
+                      {isMe ? copy.you : seatNum}
+                      {!isMe && (
+                        <span
+                          title={
+                            user.online === false
+                              ? 'Offline'
+                              : user.away
+                                ? 'Away'
+                                : 'Online'
+                          }
+                          className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ${
+                            theme === 'light'
+                              ? 'ring-[#eae2d6]'
+                              : theme === 'dark'
+                                ? 'ring-[#17171f]'
+                                : 'ring-[#1f1712]'
+                          } ${
+                            user.online === false
+                              ? 'bg-zinc-500'
+                              : user.away
+                                ? 'bg-amber-400'
+                                : 'bg-emerald-400'
+                          }`}
+                        />
+                      )}
+                    </div>
+                    <span
+                      className={`pt-0.5 text-[10px] leading-[1.45] ${
+                        teaFinished && isMe ? 'font-semibold text-[#d98b3c] animate-pulse' : t.muted
+                      }`}
+                    >
+                      {teaFinished && isMe
+                        ? copy.refillShort
+                        : isHiddenGuest
+                          ? copy.hiddenShort
+                          : fmtItem(user.tea, lang)}
+                    </span>
+                    {isMe && !teaFinished && (
+                      <div className="h-[2px] w-8 overflow-hidden rounded-full bg-current/15">
+                        <div
+                          className="h-full bg-[#d98b3c] transition-all duration-1000"
+                          style={{ width: `${teaProgress}%` }}
+                        />
+                      </div>
                     )}
-                  </div>
-                  <span
-                    className={`pt-0.5 text-[10px] leading-[1.45] ${
-                      teaFinished && isMe ? 'font-semibold text-[#d98b3c] animate-pulse' : t.muted
-                    }`}
-                  >
-                    {teaFinished && isMe ? copy.refillShort : user.tea}
-                  </span>
-                  {isMe && !teaFinished && (
-                    <div className="h-[2px] w-8 overflow-hidden rounded-full bg-current/15">
-                      <div
-                        className="h-full bg-[#d98b3c] transition-all duration-1000"
-                        style={{ width: `${teaProgress}%` }}
-                      />
+                  </button>
+
+                  {!isMe && seatMenuFor === seatNum && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
+                      className={`absolute top-full mt-1.5 z-40 whitespace-nowrap rounded-xl border px-2.5 py-1.5 shadow-xl ${t.menuBg}`}
+                    >
+                      <button
+                        onClick={() => toggleHideSeat(seatNum)}
+                        className="text-[11px] font-medium transition hover:text-[#d98b3c]"
+                      >
+                        {isHiddenGuest ? copy.unhideGuest(seatNum) : copy.hideGuest(seatNum)}
+                      </button>
                     </div>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
@@ -2384,17 +2530,22 @@ export default function ChaChokroPage() {
 
               let displayText = msg.text;
               if (msg.action === 'join') {
+                const teaLabel = fmtItem(msg.tea || me.tea, lang);
+                const snackLabel = fmtItem(msg.snack, lang);
                 displayText = isMeSys
-                  ? copy.sysJoin(msg.tea || me.tea, msg.snack)
-                  : copy.sysOtherJoin(msg.seat, msg.tea || '', msg.snack);
+                  ? copy.sysJoin(teaLabel, snackLabel)
+                  : copy.sysOtherJoin(msg.seat, teaLabel || '', snackLabel);
               } else if (msg.action === 'refill') {
+                const teaLabel = fmtItem(msg.tea || me.tea, lang);
+                const snackLabel = fmtItem(msg.snack, lang);
                 displayText = isMeSys
-                  ? copy.sysRefill(msg.tea || me.tea, msg.snack)
-                  : copy.sysOtherRefill(msg.seat, msg.tea || '', msg.snack);
+                  ? copy.sysRefill(teaLabel, snackLabel)
+                  : copy.sysOtherRefill(msg.seat, teaLabel || '', snackLabel);
               } else if (msg.action === 'snack') {
+                const snackLabel = fmtItem(msg.snack, lang);
                 displayText = isMeSys
-                  ? copy.sysSnack(msg.snack)
-                  : copy.sysOtherSnack(msg.seat, msg.snack);
+                  ? copy.sysSnack(snackLabel)
+                  : copy.sysOtherSnack(msg.seat, snackLabel);
               } else if (msg.action === 'leave') {
                 displayText = copy.sysOtherLeave(msg.seat);
               }
@@ -2488,6 +2639,9 @@ export default function ChaChokroPage() {
             }
 
             const isMe = me && msg.seat === me.seat;
+            if (!isMe && hiddenSeats.includes(msg.seat)) {
+              return null;
+            }
             const isMenuOpen = activeMsgMenu === msg.id;
             const reactionsEntries = Object.entries(msg.reactions || {});
             const isBeingSwiped = swipingMsgId === msg.id;
@@ -2520,38 +2674,87 @@ export default function ChaChokroPage() {
                 {isMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
-                    className={`mb-1 flex items-center gap-0.5 rounded-full border px-2 py-1 shadow-lg ${t.menuBg} ${
-                      isMe ? 'self-end' : 'self-start'
-                    }`}
+                    className={`relative mb-1.5 flex flex-col gap-1.5 ${isMe ? 'items-end self-end' : 'items-start self-start'}`}
                   >
-                    {REACTION_EMOJIS.map((emoji) => (
+                    <div
+                      style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
+                      className={`flex items-center gap-0.5 rounded-full border px-2 py-1 shadow-lg ${t.menuBg}`}
+                    >
+                      {REACTION_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          onClick={() => handleReaction(msg.id, emoji)}
+                          className="rounded-full p-1 text-sm transition hover:scale-125 hover:bg-[#d98b3c]/15"
+                        >
+                          {emoji}
+                        </button>
+                      ))}
                       <button
-                        key={emoji}
-                        onClick={() => handleReaction(msg.id, emoji)}
-                        className="rounded-full p-1 text-sm transition hover:scale-125 hover:bg-[#d98b3c]/15"
+                        onClick={() => {
+                          setEmojiPickerMsgId((prev) => (prev === msg.id ? null : msg.id));
+                          setMsgMoreMenuId(null);
+                        }}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-[#d98b3c]/15 ${
+                          emojiPickerMsgId === msg.id ? 'bg-[#d98b3c]/20 text-[#d98b3c]' : t.muted
+                        }`}
+                        aria-label="More emojis"
                       >
-                        {emoji}
+                        <PlusIcon className="h-3.5 w-3.5" />
                       </button>
-                    ))}
-                    <div className="mx-1 h-3.5 w-[1px] bg-current opacity-15" />
-                    <button
-                      onClick={() => handleCopyMessage(msg.text)}
-                      className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[#d98b3c] transition hover:bg-[#d98b3c]/15"
-                    >
-                      <CopyIcon />
-                      <span>{copy.copyBtn}</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setReplyTo(msg);
-                        setActiveMsgMenu(null);
-                      }}
-                      className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[#d98b3c] transition hover:bg-[#d98b3c]/15"
-                    >
-                      <ReplyIcon />
-                      <span>{copy.reply}</span>
-                    </button>
+                      <div className="mx-0.5 h-3.5 w-[1px] bg-current opacity-15" />
+                      <button
+                        onClick={() => {
+                          setMsgMoreMenuId((prev) => (prev === msg.id ? null : msg.id));
+                          setEmojiPickerMsgId(null);
+                        }}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-[#d98b3c]/15 ${
+                          msgMoreMenuId === msg.id ? 'bg-[#d98b3c]/20 text-[#d98b3c]' : t.muted
+                        }`}
+                        aria-label="Message actions"
+                      >
+                        <DotsIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {msgMoreMenuId === msg.id && (
+                      <div
+                        style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
+                        className={`flex items-center gap-1 rounded-2xl border p-1 shadow-xl ${t.menuBg}`}
+                      >
+                        <button
+                          onClick={() => handleCopyMessage(msg.text)}
+                          className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#d98b3c] transition hover:bg-[#d98b3c]/15"
+                        >
+                          <CopyIcon />
+                          <span>{copy.copyBtn}</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            setReplyTo(msg);
+                            setActiveMsgMenu(null);
+                            setMsgMoreMenuId(null);
+                            setEmojiPickerMsgId(null);
+                          }}
+                          className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#d98b3c] transition hover:bg-[#d98b3c]/15"
+                        >
+                          <ReplyIcon />
+                          <span>{copy.reply}</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {emojiPickerMsgId === msg.id && (
+                      <div className="z-50 overflow-hidden rounded-2xl border border-[#d98b3c]/25 shadow-2xl">
+                        <EmojiPicker
+                          theme={theme === 'light' ? 'light' : 'dark'}
+                          lazyLoadEmojis
+                          width={290}
+                          height={330}
+                          previewConfig={{ showPreview: false }}
+                          onEmojiClick={(emojiData) => handleReaction(msg.id, emojiData.emoji)}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -2800,7 +3003,7 @@ export default function ChaChokroPage() {
                           : `${t.inputBg} ${t.muted} border border-current/10`
                       }`}
                     >
-                      {teaName}
+                      {fmtItem(teaName, lang)}
                     </button>
                   ))}
                 </div>
@@ -2823,7 +3026,7 @@ export default function ChaChokroPage() {
                           : `${t.inputBg} ${t.muted} border border-current/10`
                       }`}
                     >
-                      {snack}
+                      {fmtItem(snack, lang)}
                     </button>
                   ))}
                 </div>
@@ -3062,7 +3265,7 @@ export default function ChaChokroPage() {
                 {Object.entries(sessionStats.snacks || {}).length > 0 ? (
                   Object.entries(sessionStats.snacks || {}).map(([name, count]) => (
                     <div key={name} className="flex items-center justify-between gap-2">
-                      <span className={t.muted}>{name}</span>
+                      <span className={t.muted}>{fmtItem(name, lang)}</span>
                       <span className="font-semibold">
                         {fmtNum(count)}{lang === 'bn' ? 'টি' : 'x'}
                       </span>
@@ -3145,7 +3348,7 @@ export default function ChaChokroPage() {
                       : `${t.inputBg} ${t.muted} border border-current/10`
                   }`}
                 >
-                  {teaName}
+                  {fmtItem(teaName, lang)}
                 </button>
               ))}
             </div>
@@ -3162,7 +3365,7 @@ export default function ChaChokroPage() {
                       : `${t.inputBg} ${t.muted} border border-current/10`
                   }`}
                 >
-                  {snack}
+                  {fmtItem(snack, lang)}
                 </button>
               ))}
             </div>
