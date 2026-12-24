@@ -53,6 +53,7 @@ const tablePollDecks = new Map();
 const offlineTimers = new Map();
 
 let tableCounter = 1;
+let msgSeq = 1;
 let totalVisitsSinceStart = 0;
 const activeClients = new Map(); // clientId -> Set of socket.id
 
@@ -257,7 +258,8 @@ function broadcastOnlineCount() {
 
 function findOrCreateTable(excludeTableId = null) {
   for (const [tableId, members] of tables.entries()) {
-    if (tableId !== excludeTableId && members.length < MAX_SEATS) {
+    const hasOnlineMember = members.some((m) => m.online !== false);
+    if (tableId !== excludeTableId && members.length < MAX_SEATS && hasOnlineMember) {
       return tableId;
     }
   }
@@ -294,7 +296,7 @@ function pushTableMessage(tableId, item) {
     tableMessages.set(tableId, []);
   }
   const list = tableMessages.get(tableId);
-  list.push(item);
+  list.push({ ...item, seq: msgSeq++ });
   if (list.length > MAX_TABLE_HISTORY) {
     list.shift();
   }
@@ -364,7 +366,16 @@ io.on('connection', (socket) => {
     const cleanTea = normalizeTea(tea);
     const cleanSnack = normalizeSnack(snack);
 
-    const newUser = { id: socket.id, clientId, seat, tea: cleanTea, snack: cleanSnack, online: true, away: false };
+    const newUser = {
+      id: socket.id,
+      clientId,
+      seat,
+      tea: cleanTea,
+      snack: cleanSnack,
+      online: true,
+      away: false,
+      joinedSeq: msgSeq
+    };
     members.push(newUser);
     socket.join(currentTableId);
 
@@ -474,11 +485,14 @@ io.on('connection', (socket) => {
       socket.join(currentTableId);
 
       const payload = serializeMembers(members);
+      const memberHistory = (tableMessages.get(currentTableId) || []).filter(
+        (m) => (m.seq || 0) >= (member.joinedSeq || 0)
+      );
       socket.emit('joined', {
         me: member,
         members: payload,
         tableId: currentTableId,
-        history: tableMessages.get(currentTableId) || []
+        history: memberHistory
       });
       socket.to(currentTableId).emit('members_updated', { members: payload });
       io.to(currentTableId).emit('network_status', { seat: member.seat, unstable: false });
@@ -515,11 +529,14 @@ io.on('connection', (socket) => {
       socket.join(currentTableId);
 
       const payload = serializeMembers(members);
+      const memberHistory = (tableMessages.get(currentTableId) || []).filter(
+        (m) => (m.seq || 0) >= (existingMember.joinedSeq || 0)
+      );
       socket.emit('joined', {
         me: existingMember,
         members: payload,
         tableId: currentTableId,
-        history: tableMessages.get(currentTableId) || []
+        history: memberHistory
       });
       socket.to(currentTableId).emit('members_updated', { members: payload });
       io.to(currentTableId).emit('network_status', { seat: existingMember.seat, unstable: false });
@@ -529,7 +546,16 @@ io.on('connection', (socket) => {
     // সিট খালি থাকলে নতুন করে বসাও
     if (members.length < MAX_SEATS) {
       const targetSeat = existingMember ? getAvailableSeat(members) : seat;
-      const user = { id: socket.id, clientId, seat: targetSeat, tea: cleanTea, snack: cleanSnack, online: true, away: false };
+      const user = {
+        id: socket.id,
+        clientId,
+        seat: targetSeat,
+        tea: cleanTea,
+        snack: cleanSnack,
+        online: true,
+        away: false,
+        joinedSeq: msgSeq
+      };
       members.push(user);
       currentTableId = tableId;
       socket.join(currentTableId);
