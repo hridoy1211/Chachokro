@@ -286,12 +286,13 @@ function pushTableMessage(tableId, item) {
 
 // ক্লায়েন্টে পাঠানোর জন্য মেম্বার লিস্টের নিরাপদ কপি
 function serializeMembers(members) {
-  return members.map(({ id, seat, tea, snack, online }) => ({
+  return members.map(({ id, seat, tea, snack, online, away }) => ({
     id,
     seat,
     tea,
     snack: snack || null,
-    online: online !== false
+    online: online !== false,
+    away: Boolean(away)
   }));
 }
 
@@ -325,7 +326,7 @@ io.on('connection', (socket) => {
     const seat = getAvailableSeat(members);
     const cleanSnack = normalizeSnack(snack);
 
-    const newUser = { id: socket.id, seat, tea, snack: cleanSnack, online: true };
+    const newUser = { id: socket.id, seat, tea, snack: cleanSnack, online: true, away: false };
     members.push(newUser);
     socket.join(currentTableId);
 
@@ -389,6 +390,7 @@ io.on('connection', (socket) => {
     if (!user) return;
 
     user.online = false;
+    user.away = false;
     const payload = serializeMembers(members);
 
     io.to(tableId).emit('members_updated', { members: payload });
@@ -439,6 +441,7 @@ io.on('connection', (socket) => {
     if (existingMember && existingMember.online === false) {
       existingMember.id = socket.id;
       existingMember.online = true;
+      existingMember.away = false;
       existingMember.tea = tea || existingMember.tea;
       existingMember.snack = cleanSnack ?? existingMember.snack ?? null;
       currentTableId = tableId;
@@ -459,7 +462,7 @@ io.on('connection', (socket) => {
     // সিট খালি থাকলে নতুন করে বসাও
     if (members.length < MAX_SEATS) {
       const targetSeat = existingMember ? getAvailableSeat(members) : seat;
-      const user = { id: socket.id, seat: targetSeat, tea, snack: cleanSnack, online: true };
+      const user = { id: socket.id, seat: targetSeat, tea, snack: cleanSnack, online: true, away: false };
       members.push(user);
       currentTableId = tableId;
       socket.join(currentTableId);
@@ -545,6 +548,19 @@ io.on('connection', (socket) => {
       seat: user.seat,
       isTyping: Boolean(isTyping)
     });
+  });
+
+  socket.on('user_away', ({ away } = {}) => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user || user.online === false) return;
+
+    const nextAway = Boolean(away);
+    if (user.away === nextAway) return;
+
+    user.away = nextAway;
+    io.to(currentTableId).emit('members_updated', { members: serializeMembers(members) });
   });
 
   socket.on('send_icebreaker', ({ kind } = {}) => {

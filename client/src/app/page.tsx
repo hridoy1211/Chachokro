@@ -720,6 +720,7 @@ export default function ChaChokroPage() {
   const teaTimerRef = useRef(null);
   const plusHintTimerRef = useRef(null);
   const clickTimerRef = useRef(null);
+  const awayTimerRef = useRef(null);
   const isMutedRef = useRef(false);
   const langRef = useRef('bn');
   const isKeyboardOpenRef = useRef(false);
@@ -1219,6 +1220,7 @@ export default function ChaChokroPage() {
       if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
       if (plusHintTimerRef.current) clearTimeout(plusHintTimerRef.current);
       if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+      if (awayTimerRef.current) clearTimeout(awayTimerRef.current);
       socket.disconnect();
     };
   }, []);
@@ -1256,6 +1258,29 @@ export default function ChaChokroPage() {
       window.removeEventListener('pagehide', handlePageHide);
     };
   }, [hasJoined]);
+
+  useEffect(() => {
+    if (!hasJoined || !connected || !me?.seat || !socketRef.current) return;
+    if (awayTimerRef.current) {
+      clearTimeout(awayTimerRef.current);
+      awayTimerRef.current = null;
+    }
+
+    if (isPageVisible) {
+      socketRef.current.emit('user_away', { away: false });
+    } else {
+      awayTimerRef.current = setTimeout(() => {
+        socketRef.current?.emit('user_away', { away: true });
+      }, 800);
+    }
+
+    return () => {
+      if (awayTimerRef.current) {
+        clearTimeout(awayTimerRef.current);
+        awayTimerRef.current = null;
+      }
+    };
+  }, [hasJoined, connected, me?.seat, isPageVisible]);
 
   useEffect(() => {
     if (!hasJoined || !connected || !me?.seat || !isPageVisible || !socketRef.current) return;
@@ -2271,13 +2296,26 @@ export default function ChaChokroPage() {
                     {isMe ? copy.you : seatNum}
                     {!isMe && (
                       <span
+                        title={
+                          user.online === false
+                            ? 'Offline'
+                            : user.away
+                              ? 'Away'
+                              : 'Online'
+                        }
                         className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ${
                           theme === 'light'
                             ? 'ring-[#eae2d6]'
                             : theme === 'dark'
                               ? 'ring-[#17171f]'
                               : 'ring-[#1f1712]'
-                        } ${user.online === false ? 'bg-zinc-500' : 'bg-emerald-400'}`}
+                        } ${
+                          user.online === false
+                            ? 'bg-zinc-500'
+                            : user.away
+                              ? 'bg-amber-400'
+                              : 'bg-emerald-400'
+                        }`}
                       />
                     )}
                   </div>
