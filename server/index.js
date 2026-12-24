@@ -300,6 +300,15 @@ function pushTableMessage(tableId, item) {
   }
 }
 
+function findMemberByClientId(targetClientId) {
+  if (!targetClientId) return null;
+  for (const [tableId, members] of tables.entries()) {
+    const member = members.find((m) => m.clientId === targetClientId);
+    if (member) return { tableId, members, member };
+  }
+  return null;
+}
+
 // ক্লায়েন্টে পাঠানোর জন্য মেম্বার লিস্টের নিরাপদ কপি
 function serializeMembers(members) {
   return members.map(({ id, seat, tea, snack, online, away }) => ({
@@ -451,6 +460,30 @@ io.on('connection', (socket) => {
 
   socket.on('join_table', ({ tea = 'দুধ চা', snack = null } = {}) => {
     if (currentTableId) leaveTableExplicitly();
+    const existing = findMemberByClientId(clientId);
+    if (existing) {
+      const { tableId, members, member } = existing;
+      clearOfflineTimer(tableId, member.seat);
+      if (member.id !== socket.id) {
+        io.to(member.id).emit('session_taken_over');
+      }
+      member.id = socket.id;
+      member.online = true;
+      member.away = false;
+      currentTableId = tableId;
+      socket.join(currentTableId);
+
+      const payload = serializeMembers(members);
+      socket.emit('joined', {
+        me: member,
+        members: payload,
+        tableId: currentTableId,
+        history: tableMessages.get(currentTableId) || []
+      });
+      socket.to(currentTableId).emit('members_updated', { members: payload });
+      io.to(currentTableId).emit('network_status', { seat: member.seat, unstable: false });
+      return;
+    }
     joinTable(tea, snack, null);
   });
 
@@ -469,6 +502,9 @@ io.on('connection', (socket) => {
     // আগে থেকেই এই সিটে থাকলে (offline থেকে ফিরলে বা একই ব্রাউজারের অন্য ট্যাব হলে) একই সিটে বসাও
     const existingMember = members.find((m) => m.seat === seat);
     if (existingMember && (existingMember.online === false || existingMember.clientId === clientId)) {
+      if (existingMember.id !== socket.id) {
+        io.to(existingMember.id).emit('session_taken_over');
+      }
       existingMember.id = socket.id;
       existingMember.clientId = clientId;
       existingMember.online = true;

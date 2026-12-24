@@ -2,23 +2,25 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { io } from 'socket.io-client';
-
-const EmojiPicker = dynamic(() => import('emoji-picker-react'), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-[260px] w-[280px] items-center justify-center text-xs opacity-70">
-      Loading emojis...
-    </div>
-  )
-});
 
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
 const TEA_OPTIONS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
 const SNACK_OPTIONS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট', 'পাউরুটি', 'পান'];
 const NO_SNACK_LABEL = 'আর কিছু না মামা';
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢'];
+const EXTRA_EMOJIS = [
+  '👍', '❤️', '😂', '😮', '😢', '😡', '☕', '🔥',
+  '👏', '🥳', '🤣', '😭', '🥹', '😍', '🥰', '😘',
+  '😊', '😁', '😅', '😉', '😌', '🤔', '🤨', '😐',
+  '😒', '🙄', '😬', '😔', '😴', '🤯', '😱', '😳',
+  '🥵', '🥶', '🤢', '🤧', '😇', '🤠', '🤡', '😎',
+  '🤓', '🧐', '🤝', '🙏', '💪', '✌️', '🤞', '👌',
+  '🫶', '💖', '💔', '💯', '✨', '🎉', '🎊', '💐',
+  '🌹', '🫖', '🍪', '🥐', '🥟', '🍿', '🍫', '☔',
+  '🌧️', '🌙', '⭐', '☀️', '👀', '💀', '🙈', '🙉',
+  '🙊', '🇧🇩', '🏏', '⚽', '🎵', '🎶', '💡', '⚡'
+];
 
 const TEA_LABELS_EN = {
   'দুধ চা': 'Milk Tea',
@@ -124,6 +126,7 @@ const UI_TEXT = {
     greetings: ['হাই সবাই! কী নিয়ে আড্ডা চলছে?', 'আসসালামু আলাইকুম! আমিও বসলাম'],
     placeholder: 'মেসেজ লিখুন...',
     moreActionsTitle: 'আরও অপশন',
+    pickReaction: 'রিঅ্যাকশন দিন',
     pollLabel: 'লাইভ পোল',
     votesCount: (n) => `${n} ভোট`,
     nextModalTitle: 'অন্য টেবিলে যাবেন?',
@@ -233,6 +236,7 @@ const UI_TEXT = {
     greetings: ['Hi everyone! What is the topic?', 'Assalamu Alaikum! Just joined'],
     placeholder: 'Type a message...',
     moreActionsTitle: 'More options',
+    pickReaction: 'Pick a reaction',
     pollLabel: 'Live Poll',
     votesCount: (n) => `${n} vote${n === 1 ? '' : 's'}`,
     nextModalTitle: 'Switch table?',
@@ -775,6 +779,7 @@ export default function ChaChokroPage() {
   const isMutedRef = useRef(false);
   const notifEnabledRef = useRef(false);
   const langRef = useRef('bn');
+  const currentTableIdRef = useRef(null);
   const isKeyboardOpenRef = useRef(false);
 
   // Swipe-to-Reply স্টেট
@@ -1146,6 +1151,7 @@ export default function ChaChokroPage() {
       setConnected(true);
       const prevSession = getSavedSession();
       const isDifferentTable = Boolean(prevSession?.tableId && tableId && prevSession.tableId !== tableId);
+      currentTableIdRef.current = tableId || me?.tableId || null;
 
       setMe(me);
       setMembers(members);
@@ -1212,6 +1218,8 @@ export default function ChaChokroPage() {
       const activeSeats = members.map((m) => m.seat);
       setUnstableSeats((prev) => prev.filter((s) => activeSeats.includes(s)));
       setTypingSeats((prev) => prev.filter((s) => activeSeats.includes(s)));
+      setHiddenSeats((prev) => prev.filter((s) => activeSeats.includes(s)));
+      setSeatMenuFor((prev) => (prev && !activeSeats.includes(prev) ? null : prev));
 
       const mySession = getSavedSession();
       if (mySession?.seat) trackSeenMembers(members, mySession.seat);
@@ -1327,6 +1335,21 @@ export default function ChaChokroPage() {
       setConnected(false);
     });
 
+    socket.on('session_taken_over', () => {
+      currentTableIdRef.current = null;
+      setHasJoined(false);
+      setMe(null);
+      setMembers([]);
+      setMessages([]);
+      setInputText('');
+      setReplyTo(null);
+      setActiveMsgMenu(null);
+      setMsgMoreMenuId(null);
+      setEmojiPickerMsgId(null);
+      setHiddenSeats([]);
+      setSeatMenuFor(null);
+    });
+
     return () => {
       if (teaTimerRef.current) clearTimeout(teaTimerRef.current);
       if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
@@ -1426,6 +1449,11 @@ export default function ChaChokroPage() {
     }
 
     const handlePopState = () => {
+      if (emojiPickerMsgId) {
+        setEmojiPickerMsgId(null);
+        window.history.pushState({ chaChat: true }, '');
+        return;
+      }
       if (showEndChatModal) {
         window.history.pushState({ chaChat: true }, '');
         return;
@@ -1454,7 +1482,7 @@ export default function ChaChokroPage() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [hasJoined, showEndChatModal, showNewTableTeaModal, showNextModal, exitIntent]);
+  }, [hasJoined, emojiPickerMsgId, showEndChatModal, showNewTableTeaModal, showNextModal, exitIntent]);
 
   // মোবাইল Swipe-to-Reply + Long Press Reaction
   const handleTouchStart = (e, msgId) => {
@@ -1583,6 +1611,7 @@ export default function ChaChokroPage() {
       socketRef.current.emit('leave_table');
     }
     clearSession();
+    currentTableIdRef.current = null;
     setHasJoined(false);
     setMe(null);
     setMembers([]);
@@ -1633,7 +1662,19 @@ export default function ChaChokroPage() {
       return;
     }
 
+    const sendTableId = currentTableIdRef.current;
     const prevReply = replyTo;
+    let settled = false;
+    const fallbackTimer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      if (currentTableIdRef.current === sendTableId) {
+        setInputText((cur) => (cur ? cur : textToSend));
+        if (prevReply) setReplyTo((cur) => cur || prevReply);
+        showWarning(copy.disconnectedWarn);
+      }
+    }, 3000);
+
     socketRef.current.emit(
       'send_message',
       {
@@ -1643,7 +1684,10 @@ export default function ChaChokroPage() {
           : null
       },
       (res) => {
-        if (res && res.ok === false) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(fallbackTimer);
+        if (res && res.ok === false && currentTableIdRef.current === sendTableId) {
           setInputText((cur) => (cur ? cur : textToSend));
           if (prevReply) setReplyTo((cur) => cur || prevReply);
         }
@@ -1747,9 +1791,13 @@ export default function ChaChokroPage() {
   };
 
   const toggleHideSeat = (seatNum) => {
-    setHiddenSeats((prev) =>
-      prev.includes(seatNum) ? prev.filter((s) => s !== seatNum) : [...prev, seatNum]
-    );
+    setHiddenSeats((prev) => {
+      const next = prev.includes(seatNum) ? prev.filter((s) => s !== seatNum) : [...prev, seatNum];
+      if (next.includes(seatNum) && replyTo?.seat === seatNum) {
+        setReplyTo(null);
+      }
+      return next;
+    });
     setSeatMenuFor(null);
   };
 
@@ -2735,12 +2783,11 @@ export default function ChaChokroPage() {
                       ))}
                       <button
                         onClick={() => {
-                          setEmojiPickerMsgId((prev) => (prev === msg.id ? null : msg.id));
+                          setEmojiPickerMsgId(msg.id);
+                          setActiveMsgMenu(null);
                           setMsgMoreMenuId(null);
                         }}
-                        className={`flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-[#d98b3c]/15 ${
-                          emojiPickerMsgId === msg.id ? 'bg-[#d98b3c]/20 text-[#d98b3c]' : t.muted
-                        }`}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-[#d98b3c]/15 ${t.muted}`}
                         aria-label="More emojis"
                       >
                         <PlusIcon className="h-3.5 w-3.5" />
@@ -2787,19 +2834,6 @@ export default function ChaChokroPage() {
                           <ReplyIcon />
                           <span>{copy.reply}</span>
                         </button>
-                      </div>
-                    )}
-
-                    {emojiPickerMsgId === msg.id && (
-                      <div className="z-50 overflow-hidden rounded-2xl border border-[#d98b3c]/25 shadow-2xl">
-                        <EmojiPicker
-                          theme={theme === 'light' ? 'light' : 'dark'}
-                          lazyLoadEmojis
-                          width={290}
-                          height={330}
-                          previewConfig={{ showPreview: false }}
-                          onEmojiClick={(emojiData) => handleReaction(msg.id, emojiData.emoji)}
-                        />
                       </div>
                     )}
                   </div>
@@ -3119,7 +3153,7 @@ export default function ChaChokroPage() {
                 {me && replyTo.seat === me.seat ? copy.you : copy.guest(replyTo.seat)}
               </span>
               <span className={`block truncate ${t.muted}`}>
-                {replyTo.text}
+                {hiddenSeats.includes(replyTo.seat) ? copy.hiddenReply : replyTo.text}
               </span>
             </div>
             <button
@@ -3198,6 +3232,44 @@ export default function ChaChokroPage() {
           </div>
         </footer>
       </div>
+
+      {/* ইনস্ট্যান্ট বটম-শিট ইমোজি পিকার */}
+      {emojiPickerMsgId && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px]"
+          onClick={() => setEmojiPickerMsgId(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-[440px] rounded-t-3xl border-t px-4 pt-3 pb-5 shadow-2xl ${t.modalBg}`}
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-current opacity-20" />
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-bold text-[#d98b3c]">{copy.pickReaction}</span>
+              <button
+                type="button"
+                onClick={() => setEmojiPickerMsgId(null)}
+                className={`rounded-full p-1 ${t.muted}`}
+                aria-label="Close"
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <div className="cha-scroll grid max-h-[42dvh] grid-cols-8 gap-1.5 overflow-y-auto pr-1">
+              {EXTRA_EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => handleReaction(emojiPickerMsgId, emoji)}
+                  className="flex h-10 items-center justify-center rounded-xl text-xl transition hover:bg-[#d98b3c]/15 active:scale-90"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Next Table কনফার্মেশন পপ-আপ */}
       {showNextModal && (
