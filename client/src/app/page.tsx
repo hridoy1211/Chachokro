@@ -92,6 +92,9 @@ const UI_TEXT = {
     hideGuest: (s) => `অতিথি ${s}-কে লুকান`,
     unhideGuest: (s) => `অতিথি ${s}-কে দেখুন`,
     hiddenShort: 'লুকানো',
+    hiddenReply: 'লুকানো অতিথির মেসেজ',
+    disconnectedWarn: 'কানেকশন নেই, একটু পর আবার চেষ্টা করুন।',
+    maxLenWarn: 'মেসেজ সর্বোচ্চ ৫০০ অক্ষরের মধ্যে হতে হবে।',
     endChat: 'আড্ডা শেষ',
     theme: 'থিম',
     language: 'ভাষা',
@@ -198,6 +201,9 @@ const UI_TEXT = {
     hideGuest: (s) => `Hide Guest ${s}`,
     unhideGuest: (s) => `Unhide Guest ${s}`,
     hiddenShort: 'Hidden',
+    hiddenReply: 'Hidden guest message',
+    disconnectedWarn: 'Disconnected, please try again.',
+    maxLenWarn: 'Message must be 500 characters or fewer.',
     endChat: 'End Chat',
     theme: 'Theme',
     language: 'Language',
@@ -1158,6 +1164,8 @@ export default function ChaChokroPage() {
           localStorage.removeItem(MESSAGES_KEY);
         } catch (e) {}
         setMessages(Array.isArray(history) ? history : []);
+        setInputText('');
+        if (textareaRef.current) textareaRef.current.style.height = 'auto';
         setReplyTo(null);
         setActiveMsgMenu(null);
         setMsgMoreMenuId(null);
@@ -1230,6 +1238,8 @@ export default function ChaChokroPage() {
       if (sysMsg.action === 'leave' && sysMsg.seat) {
         setUnstableSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
         setTypingSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
+        setHiddenSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
+        setSeatMenuFor((prev) => (prev === sysMsg.seat ? null : prev));
       }
     });
 
@@ -1568,6 +1578,8 @@ export default function ChaChokroPage() {
     setMe(null);
     setMembers([]);
     setMessages([]);
+    setInputText('');
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
     setReplyTo(null);
     setActiveMsgMenu(null);
     setMsgMoreMenuId(null);
@@ -1593,7 +1605,18 @@ export default function ChaChokroPage() {
   };
 
   const sendMessageText = (textToSend) => {
-    if (!textToSend.trim() || !socketRef.current) return;
+    const trimmed = textToSend.trim();
+    if (!trimmed || !socketRef.current) return;
+
+    if (!connected || !socketRef.current.connected) {
+      showWarning(copy.disconnectedWarn);
+      return;
+    }
+
+    if (trimmed.length > 500) {
+      showWarning(copy.maxLenWarn);
+      return;
+    }
 
     const restrictedMsg = containsRestrictedContact(textToSend, lang);
     if (restrictedMsg) {
@@ -1601,12 +1624,22 @@ export default function ChaChokroPage() {
       return;
     }
 
-    socketRef.current.emit('send_message', {
-      text: textToSend,
-      replyTo: replyTo
-        ? { id: replyTo.id, seat: replyTo.seat, text: replyTo.text }
-        : null
-    });
+    const prevReply = replyTo;
+    socketRef.current.emit(
+      'send_message',
+      {
+        text: textToSend,
+        replyTo: prevReply
+          ? { id: prevReply.id, seat: prevReply.seat, text: prevReply.text }
+          : null
+      },
+      (res) => {
+        if (res && res.ok === false) {
+          setInputText((cur) => (cur ? cur : textToSend));
+          if (prevReply) setReplyTo((cur) => cur || prevReply);
+        }
+      }
+    );
 
     setHasSentFirstMsg(true);
     stopTyping();
@@ -1908,6 +1941,8 @@ export default function ChaChokroPage() {
     setSelectedTea(teaToUse);
     setSelectedSnack(snackToUse);
     setMessages([]);
+    setInputText('');
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
     setReplyTo(null);
     setActiveMsgMenu(null);
     setMsgMoreMenuId(null);
@@ -2780,11 +2815,13 @@ export default function ChaChokroPage() {
                     <div className={`mb-1.5 inline-flex max-w-full items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] leading-snug ${t.replyPill}`}>
                       <span className="shrink-0 opacity-75">↳</span>
                       <span className="truncate">
-                        {me && msg.replyTo.seat === me.seat
-                          ? copy.you
-                          : copy.guest(msg.replyTo.seat)}
-                        {' · '}
-                        {msg.replyTo.text}
+                        {hiddenSeats.includes(msg.replyTo.seat)
+                          ? copy.hiddenReply
+                          : `${
+                              me && msg.replyTo.seat === me.seat
+                                ? copy.you
+                                : copy.guest(msg.replyTo.seat)
+                            } · ${msg.replyTo.text}`}
                       </span>
                     </div>
                   )}

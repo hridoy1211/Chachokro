@@ -43,7 +43,7 @@ function isValidEmoji(str) {
   if (typeof str !== 'string') return false;
   const trimmed = str.trim();
   if (!trimmed || trimmed.length > 16) return false;
-  return /\p{Extended_Pictographic}/u.test(trimmed);
+  return /(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})/u.test(trimmed);
 }
 
 const tables = new Map();
@@ -355,7 +355,7 @@ io.on('connection', (socket) => {
     const cleanTea = normalizeTea(tea);
     const cleanSnack = normalizeSnack(snack);
 
-    const newUser = { id: socket.id, seat, tea: cleanTea, snack: cleanSnack, online: true, away: false };
+    const newUser = { id: socket.id, clientId, seat, tea: cleanTea, snack: cleanSnack, online: true, away: false };
     members.push(newUser);
     socket.join(currentTableId);
 
@@ -466,10 +466,11 @@ io.on('connection', (socket) => {
     const cleanSnack = normalizeSnack(snack);
     clearOfflineTimer(tableId, seat);
 
-    // আগে থেকেই এই সিটে থাকলে (offline থেকে ফিরলে) চুপচাপ online: true করে দাও
+    // আগে থেকেই এই সিটে থাকলে (offline থেকে ফিরলে বা একই ব্রাউজারের অন্য ট্যাব হলে) একই সিটে বসাও
     const existingMember = members.find((m) => m.seat === seat);
-    if (existingMember && existingMember.online === false) {
+    if (existingMember && (existingMember.online === false || existingMember.clientId === clientId)) {
       existingMember.id = socket.id;
+      existingMember.clientId = clientId;
       existingMember.online = true;
       existingMember.away = false;
       existingMember.tea = tea ? cleanTea : existingMember.tea;
@@ -492,7 +493,7 @@ io.on('connection', (socket) => {
     // সিট খালি থাকলে নতুন করে বসাও
     if (members.length < MAX_SEATS) {
       const targetSeat = existingMember ? getAvailableSeat(members) : seat;
-      const user = { id: socket.id, seat: targetSeat, tea: cleanTea, snack: cleanSnack, online: true, away: false };
+      const user = { id: socket.id, clientId, seat: targetSeat, tea: cleanTea, snack: cleanSnack, online: true, away: false };
       members.push(user);
       currentTableId = tableId;
       socket.join(currentTableId);
@@ -514,17 +515,30 @@ io.on('connection', (socket) => {
     joinTable(tea, snack, oldTableId);
   });
 
-  socket.on('send_message', ({ text, replyTo = null } = {}) => {
-    if (!currentTableId || !tables.has(currentTableId)) return;
-    if (typeof text !== 'string') return;
+  socket.on('send_message', ({ text, replyTo = null } = {}, ack) => {
+    const replyAck = (res) => {
+      if (typeof ack === 'function') ack(res);
+    };
+    if (!currentTableId || !tables.has(currentTableId)) {
+      replyAck({ ok: false });
+      return;
+    }
+    if (typeof text !== 'string') {
+      replyAck({ ok: false });
+      return;
+    }
     const rawText = text.trim();
-    if (!rawText) return;
+    if (!rawText) {
+      replyAck({ ok: false });
+      return;
+    }
 
     if (isRateLimited('send_message', 4000, 5)) {
       socket.emit('system_message', {
         id: `sys_${Date.now()}_${Math.random()}`,
         text: '⚠️ একটু ধীরে মেসেজ পাঠান।'
       });
+      replyAck({ ok: false });
       return;
     }
 
@@ -533,6 +547,7 @@ io.on('connection', (socket) => {
         id: `sys_${Date.now()}_${Math.random()}`,
         text: '⚠️ মেসেজ সর্বোচ্চ ৫০০ অক্ষরের মধ্যে হতে হবে।'
       });
+      replyAck({ ok: false });
       return;
     }
 
@@ -542,12 +557,16 @@ io.on('connection', (socket) => {
         id: `sys_${Date.now()}_${Math.random()}`,
         text: `⚠️ ${restrictedReason}`
       });
+      replyAck({ ok: false });
       return;
     }
 
     const members = tables.get(currentTableId);
     const sender = members.find((m) => m.id === socket.id);
-    if (!sender) return;
+    if (!sender) {
+      replyAck({ ok: false });
+      return;
+    }
 
     const cleanReplyTo =
       replyTo && typeof replyTo === 'object' && typeof replyTo.text === 'string'
@@ -570,6 +589,7 @@ io.on('connection', (socket) => {
     };
     pushTableMessage(currentTableId, { ...chatMsg, type: 'chat' });
     io.to(currentTableId).emit('receive_message', chatMsg);
+    replyAck({ ok: true });
   });
 
   socket.on('mark_seen', ({ messageIds } = {}) => {
