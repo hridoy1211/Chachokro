@@ -34,8 +34,11 @@ const io = new Server(server, {
 // ========================
 const MAX_SEATS = 4;
 const MAX_TABLE_HISTORY = 50;
+const MAX_MESSAGE_LENGTH = 500;
 const OFFLINE_CLEANUP_MS = 4 * 60 * 1000; // ৪ মিনিট টানা অফলাইন থাকলে চুপচাপ সিট খালি হবে
+const VALID_TEAS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
 const VALID_SNACKS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট', 'পাউরুটি', 'পান'];
+const VALID_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '😡', '☕'];
 
 const tables = new Map();
 const tableMessages = new Map();
@@ -57,6 +60,10 @@ function getBDTime() {
     minute: '2-digit',
     hour12: true
   });
+}
+
+function normalizeTea(tea) {
+  return VALID_TEAS.includes(tea) ? tea : 'দুধ চা';
 }
 
 function normalizeSnack(snack) {
@@ -119,6 +126,9 @@ const ROMAN_DIGIT_TOKENS = new Set([
 
 function containsRestrictedContact(rawText = '') {
   const normalized = normalizeBengaliDigits(rawText.toLowerCase());
+  if (SEVERE_BAD_WORDS.some((word) => normalized.includes(word))) {
+    return 'অশালীন বা আপত্তিকর শব্দ ব্যবহার করা যাবে না।';
+  }
   const strippedAll = normalized.replace(/[\s\-._()[\],/:;+]+/g, '');
 
   // ১. বাংলাদেশি মোবাইল (+880, 880, 01..., অথবা শুরুর 0 ছাড়া 1797942433)
@@ -312,6 +322,18 @@ app.get('/stats', (req, res) => {
 // ========================
 io.on('connection', (socket) => {
   let currentTableId = null;
+  const rateLimits = new Map();
+  const isRateLimited = (bucket, windowMs, maxHits) => {
+    const now = Date.now();
+    const hits = (rateLimits.get(bucket) || []).filter((ts) => now - ts < windowMs);
+    if (hits.length >= maxHits) {
+      rateLimits.set(bucket, hits);
+      return true;
+    }
+    hits.push(now);
+    rateLimits.set(bucket, hits);
+    return false;
+  };
   const clientId = socket.handshake?.auth?.clientId || socket.id;
   if (!activeClients.has(clientId)) {
     activeClients.set(clientId, new Set());
@@ -324,9 +346,10 @@ io.on('connection', (socket) => {
     currentTableId = findOrCreateTable(excludeTableId);
     const members = tables.get(currentTableId);
     const seat = getAvailableSeat(members);
+    const cleanTea = normalizeTea(tea);
     const cleanSnack = normalizeSnack(snack);
 
-    const newUser = { id: socket.id, seat, tea, snack: cleanSnack, online: true, away: false };
+    const newUser = { id: socket.id, seat, tea: cleanTea, snack: cleanSnack, online: true, away: false };
     members.push(newUser);
     socket.join(currentTableId);
 
@@ -337,9 +360,9 @@ io.on('connection', (socket) => {
       id: `sys_${Date.now()}_${Math.random()}`,
       action: 'join',
       seat,
-      tea,
+      tea: cleanTea,
       snack: cleanSnack,
-      text: `অতিথি ${seat} টেবিলে বসেছেন (${formatOrderText(tea, cleanSnack)})`
+      text: `অতিথি ${seat} টেবিলে বসেছেন (${formatOrderText(cleanTea, cleanSnack)})`
     });
   };
 
@@ -433,6 +456,7 @@ io.on('connection', (socket) => {
     }
 
     const members = tables.get(tableId);
+    const cleanTea = normalizeTea(tea);
     const cleanSnack = normalizeSnack(snack);
     clearOfflineTimer(tableId, seat);
 
@@ -442,7 +466,7 @@ io.on('connection', (socket) => {
       existingMember.id = socket.id;
       existingMember.online = true;
       existingMember.away = false;
-      existingMember.tea = tea || existingMember.tea;
+      existingMember.tea = tea ? cleanTea : existingMember.tea;
       existingMember.snack = cleanSnack ?? existingMember.snack ?? null;
       currentTableId = tableId;
       socket.join(currentTableId);
@@ -462,7 +486,7 @@ io.on('connection', (socket) => {
     // সিট খালি থাকলে নতুন করে বসাও
     if (members.length < MAX_SEATS) {
       const targetSeat = existingMember ? getAvailableSeat(members) : seat;
-      const user = { id: socket.id, seat: targetSeat, tea, snack: cleanSnack, online: true, away: false };
+      const user = { id: socket.id, seat: targetSeat, tea: cleanTea, snack: cleanSnack, online: true, away: false };
       members.push(user);
       currentTableId = tableId;
       socket.join(currentTableId);
@@ -478,15 +502,33 @@ io.on('connection', (socket) => {
   });
 
   socket.on('next_table', ({ tea = 'দুধ চা', snack = null } = {}) => {
+    if (isRateLimited('next_table', 2000, 1)) return;
     const oldTableId = currentTableId;
     if (currentTableId) leaveTableExplicitly();
     joinTable(tea, snack, oldTableId);
   });
 
-  socket.on('send_message', ({ text, replyTo = null }) => {
+  socket.on('send_message', ({ text, replyTo = null } = {}) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
-    const rawText = (text || '').trim();
+    if (typeof text !== 'string') return;
+    const rawText = text.trim();
     if (!rawText) return;
+
+    if (isRateLimited('send_message', 4000, 5)) {
+      socket.emit('system_message', {
+        id: `sys_${Date.now()}_${Math.random()}`,
+        text: '⚠️ একটু ধীরে মেসেজ পাঠান।'
+      });
+      return;
+    }
+
+    if (rawText.length > MAX_MESSAGE_LENGTH) {
+      socket.emit('system_message', {
+        id: `sys_${Date.now()}_${Math.random()}`,
+        text: '⚠️ মেসেজ সর্বোচ্চ ৫০০ অক্ষরের মধ্যে হতে হবে।'
+      });
+      return;
+    }
 
     const restrictedReason = containsRestrictedContact(rawText);
     if (restrictedReason) {
@@ -501,12 +543,21 @@ io.on('connection', (socket) => {
     const sender = members.find((m) => m.id === socket.id);
     if (!sender) return;
 
+    const cleanReplyTo =
+      replyTo && typeof replyTo === 'object' && typeof replyTo.text === 'string'
+        ? {
+            id: String(replyTo.id || ''),
+            seat: Number(replyTo.seat) || 1,
+            text: replyTo.text.slice(0, 200)
+          }
+        : null;
+
     const chatMsg = {
       id: `msg_${Date.now()}_${Math.random()}`,
       seat: sender.seat,
       tea: sender.tea,
       text: rawText,
-      replyTo,
+      replyTo: cleanReplyTo,
       reactions: {},
       seenBy: [],
       time: getBDTime()
@@ -565,6 +616,7 @@ io.on('connection', (socket) => {
 
   socket.on('send_icebreaker', ({ kind } = {}) => {
   if (!currentTableId || !tables.has(currentTableId)) return;
+  if (isRateLimited('icebreaker', 2500, 1)) return;
   const members = tables.get(currentTableId);
   const sender = members.find((m) => m.id === socket.id);
   if (!sender) return;
@@ -606,18 +658,20 @@ io.on('connection', (socket) => {
   });
 });
 
-  socket.on('vote_poll', ({ pollId, optionIndex }) => {
+  socket.on('vote_poll', ({ pollId, optionIndex } = {}) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
+    if (isRateLimited('interact', 3000, 10)) return;
     const members = tables.get(currentTableId);
     const user = members.find((m) => m.id === socket.id);
     if (!user) return;
 
-    if (typeof optionIndex !== 'number' || optionIndex < 0) return;
+    if (typeof pollId !== 'string' || typeof optionIndex !== 'number' || !Number.isInteger(optionIndex) || optionIndex < 0) return;
 
     const history = tableMessages.get(currentTableId);
     if (history) {
       const targetPoll = history.find((m) => m.type === 'poll' && m.id === pollId);
       if (targetPoll) {
+        if (optionIndex >= (targetPoll.options || []).length) return;
         const nextVotes = {};
         Object.entries(targetPoll.votes || {}).forEach(([idx, voters]) => {
           nextVotes[idx] = voters.filter((s) => s !== user.seat);
@@ -640,8 +694,10 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('toggle_reaction', ({ messageId, emoji }) => {
+  socket.on('toggle_reaction', ({ messageId, emoji } = {}) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
+    if (isRateLimited('interact', 3000, 10)) return;
+    if (typeof messageId !== 'string' || !VALID_REACTIONS.includes(emoji)) return;
     const members = tables.get(currentTableId);
     const user = members.find((m) => m.id === socket.id);
     if (!user) return;
@@ -671,14 +727,15 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('refill_tea', ({ tea, snack = null }) => {
+  socket.on('refill_tea', ({ tea, snack = null } = {}) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
     const members = tables.get(currentTableId);
     const user = members.find((m) => m.id === socket.id);
     if (!user) return;
 
+    const cleanTea = normalizeTea(tea);
     const cleanSnack = normalizeSnack(snack);
-    user.tea = tea;
+    user.tea = cleanTea;
     user.snack = cleanSnack;
 
     io.to(currentTableId).emit('members_updated', { members: serializeMembers(members) });
@@ -686,11 +743,11 @@ io.on('connection', (socket) => {
       id: `sys_${Date.now()}_${Math.random()}`,
       action: 'refill',
       seat: user.seat,
-      tea,
+      tea: cleanTea,
       snack: cleanSnack,
       text: cleanSnack
-        ? `অতিথি ${user.seat} এক কাপ ${tea} ও সাথে ${cleanSnack} রিফিল করলেন ☕`
-        : `অতিথি ${user.seat} এক কাপ ${tea} রিফিল করলেন ☕`
+        ? `অতিথি ${user.seat} এক কাপ ${cleanTea} ও সাথে ${cleanSnack} রিফিল করলেন ☕`
+        : `অতিথি ${user.seat} এক কাপ ${cleanTea} রিফিল করলেন ☕`
     });
   });
 

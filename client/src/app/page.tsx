@@ -1059,6 +1059,9 @@ export default function ChaChokroPage() {
 
     socket.on('joined', ({ me, members, tableId, history }) => {
       setConnected(true);
+      const prevSession = getSavedSession();
+      const isDifferentTable = Boolean(prevSession?.tableId && tableId && prevSession.tableId !== tableId);
+
       setMe(me);
       setMembers(members);
       setTypingSeats([]);
@@ -1071,7 +1074,17 @@ export default function ChaChokroPage() {
       });
       trackSeenMembers(members, me?.seat);
 
-      if (Array.isArray(history) && history.length > 0) {
+      if (isDifferentTable) {
+        try {
+          localStorage.removeItem(MESSAGES_KEY);
+        } catch (e) {}
+        setMessages(Array.isArray(history) ? history : []);
+        setReplyTo(null);
+        setActiveMsgMenu(null);
+        setExpandedSeenMsgId(null);
+        setExpandedReactionKey(null);
+        setHasSentFirstMsg(false);
+      } else if (Array.isArray(history) && history.length > 0) {
         setMessages((prev) => {
           const byId = new Map(prev.map((m) => [m.id, m]));
           const next = [...prev];
@@ -1644,6 +1657,10 @@ export default function ChaChokroPage() {
         ? Math.max(1, Math.round((Date.now() - sessionStats.startedAt) / 60000))
         : 1
     );
+    if (socketRef.current) {
+      socketRef.current.emit('leave_table');
+    }
+    clearSession();
     setShowEndChatModal(true);
   };
 
@@ -3013,7 +3030,10 @@ export default function ChaChokroPage() {
       {showEndChatModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
-          onClick={() => setShowEndChatModal(false)}
+          onClick={() => {
+            setShowEndChatModal(false);
+            handleBackToHomeDirect();
+          }}
         >
           <div
             className="w-full max-w-xs flex flex-col gap-3"
