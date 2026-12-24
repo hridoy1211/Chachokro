@@ -33,10 +33,12 @@ const io = new Server(server, {
 // কনস্ট্যান্ট ও স্টেট
 // ========================
 const MAX_SEATS = 4;
+const MAX_TABLE_HISTORY = 50;
 const OFFLINE_CLEANUP_MS = 4 * 60 * 1000; // ৪ মিনিট টানা অফলাইন থাকলে চুপচাপ সিট খালি হবে
 const VALID_SNACKS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট', 'পাউরুটি', 'পান'];
 
 const tables = new Map();
+const tableMessages = new Map();
 const tableTopicDecks = new Map();
 const tablePollDecks = new Map();
 const offlineTimers = new Map();
@@ -267,6 +269,19 @@ function clearOfflineTimer(tableId, seat) {
 function clearTableDecks(tableId) {
   tableTopicDecks.delete(tableId);
   tablePollDecks.delete(tableId);
+  tableMessages.delete(tableId);
+}
+
+function pushTableMessage(tableId, item) {
+  if (!tableId) return;
+  if (!tableMessages.has(tableId)) {
+    tableMessages.set(tableId, []);
+  }
+  const list = tableMessages.get(tableId);
+  list.push(item);
+  if (list.length > MAX_TABLE_HISTORY) {
+    list.shift();
+  }
 }
 
 // ক্লায়েন্টে পাঠানোর জন্য মেম্বার লিস্টের নিরাপদ কপি
@@ -430,7 +445,12 @@ io.on('connection', (socket) => {
       socket.join(currentTableId);
 
       const payload = serializeMembers(members);
-      socket.emit('joined', { me: existingMember, members: payload, tableId: currentTableId });
+      socket.emit('joined', {
+        me: existingMember,
+        members: payload,
+        tableId: currentTableId,
+        history: tableMessages.get(currentTableId) || []
+      });
       socket.to(currentTableId).emit('members_updated', { members: payload });
       io.to(currentTableId).emit('network_status', { seat: existingMember.seat, unstable: false });
       return;
@@ -478,7 +498,7 @@ io.on('connection', (socket) => {
     const sender = members.find((m) => m.id === socket.id);
     if (!sender) return;
 
-    io.to(currentTableId).emit('receive_message', {
+    const chatMsg = {
       id: `msg_${Date.now()}_${Math.random()}`,
       seat: sender.seat,
       tea: sender.tea,
@@ -487,7 +507,9 @@ io.on('connection', (socket) => {
       reactions: {},
       seenBy: [],
       time: getBDTime()
-    });
+    };
+    pushTableMessage(currentTableId, { ...chatMsg, type: 'chat' });
+    io.to(currentTableId).emit('receive_message', chatMsg);
   });
 
   socket.on('mark_seen', ({ messageIds } = {}) => {
@@ -497,6 +519,16 @@ io.on('connection', (socket) => {
     const members = tables.get(currentTableId);
     const user = members.find((m) => m.id === socket.id);
     if (!user) return;
+
+    const history = tableMessages.get(currentTableId);
+    if (history) {
+      history.forEach((msg) => {
+        if (msg.type === 'chat' && messageIds.includes(msg.id) && msg.seat !== user.seat) {
+          if (!Array.isArray(msg.seenBy)) msg.seenBy = [];
+          if (!msg.seenBy.includes(user.seat)) msg.seenBy.push(user.seat);
+        }
+      });
+    }
 
     io.to(currentTableId).emit('messages_seen_update', {
       messageIds,
@@ -531,14 +563,16 @@ io.on('connection', (socket) => {
       });
       return;
     }
-    io.to(currentTableId).emit('receive_poll', {
+    const pollObj = {
       id: `poll_${Date.now()}_${Math.random()}`,
       seat: sender.seat,
       question: poll.question,
       options: poll.options,
       votes: {},
       time: getBDTime()
-    });
+    };
+    pushTableMessage(currentTableId, { ...pollObj, type: 'poll' });
+    io.to(currentTableId).emit('receive_poll', pollObj);
     return;
   }
 
@@ -564,6 +598,25 @@ io.on('connection', (socket) => {
 
     if (typeof optionIndex !== 'number' || optionIndex < 0) return;
 
+    const history = tableMessages.get(currentTableId);
+    if (history) {
+      const targetPoll = history.find((m) => m.type === 'poll' && m.id === pollId);
+      if (targetPoll) {
+        const nextVotes = {};
+        Object.entries(targetPoll.votes || {}).forEach(([idx, voters]) => {
+          nextVotes[idx] = voters.filter((s) => s !== user.seat);
+        });
+        const key = String(optionIndex);
+        const currentVoters = nextVotes[key] ? [...nextVotes[key]] : [];
+        const alreadyVotedSame = (targetPoll.votes?.[key] || []).includes(user.seat);
+        if (!alreadyVotedSame) {
+          currentVoters.push(user.seat);
+        }
+        nextVotes[key] = currentVoters;
+        targetPoll.votes = nextVotes;
+      }
+    }
+
     io.to(currentTableId).emit('poll_updated', {
       pollId,
       optionIndex,
@@ -576,6 +629,24 @@ io.on('connection', (socket) => {
     const members = tables.get(currentTableId);
     const user = members.find((m) => m.id === socket.id);
     if (!user) return;
+
+    const history = tableMessages.get(currentTableId);
+    if (history) {
+      const targetMsg = history.find((m) => m.id === messageId);
+      if (targetMsg) {
+        const currentReactions = { ...(targetMsg.reactions || {}) };
+        const seatsForEmoji = currentReactions[emoji] ? [...currentReactions[emoji]] : [];
+        if (seatsForEmoji.includes(user.seat)) {
+          const filtered = seatsForEmoji.filter((s) => s !== user.seat);
+          if (filtered.length === 0) delete currentReactions[emoji];
+          else currentReactions[emoji] = filtered;
+        } else {
+          seatsForEmoji.push(user.seat);
+          currentReactions[emoji] = seatsForEmoji;
+        }
+        targetMsg.reactions = currentReactions;
+      }
+    }
 
     io.to(currentTableId).emit('reaction_updated', {
       messageId,

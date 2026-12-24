@@ -70,6 +70,8 @@ const UI_TEXT = {
     connecting: 'সার্ভারের সাথে সংযুক্ত হচ্ছে...',
     waiting: 'আরও কেউ এসে বসলেই আড্ডা শুরু হবে...',
     reply: 'রিপ্লাই',
+    copyBtn: 'কপি',
+    copiedToast: 'মেসেজ কপি হয়েছে',
     typing: (list) => `${list} লিখছেন...`,
     unstable: (list) => `${list}-এর নেটওয়ার্কে সমস্যা হচ্ছে...`,
     greetings: ['হাই সবাই! কী নিয়ে আড্ডা চলছে?', 'আসসালামু আলাইকুম! আমিও বসলাম'],
@@ -163,6 +165,8 @@ const UI_TEXT = {
     connecting: 'Connecting to server...',
     waiting: 'Chat will start once someone joins...',
     reply: 'Reply',
+    copyBtn: 'Copy',
+    copiedToast: 'Message copied',
     typing: (list) => `${list} typing...`,
     unstable: (list) => `${list} has unstable network...`,
     greetings: ['Hi everyone! What is the topic?', 'Assalamu Alaikum! Just joined'],
@@ -593,6 +597,13 @@ const ReplyIcon = ({ className = 'h-3.5 w-3.5' }) => (
   </svg>
 );
 
+const CopyIcon = ({ className = 'h-3.5 w-3.5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </svg>
+);
+
 const SendIcon = ({ className = 'h-4 w-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <path d="m22 2-7 20-4-9-9-4Z" />
@@ -763,6 +774,8 @@ export default function ChaChokroPage() {
   const [teaProgress, setTeaProgress] = useState(100);
   const [hasSentFirstMsg, setHasSentFirstMsg] = useState(false);
   const [filterWarning, setFilterWarning] = useState('');
+  const [copyToast, setCopyToast] = useState('');
+  const copyToastTimerRef = useRef(null);
   const [sessionStats, setSessionStats] = useState(() => createInitialStats('দুধ চা', null));
   const [receiptDurationMin, setReceiptDurationMin] = useState(1);
 
@@ -1039,7 +1052,7 @@ export default function ChaChokroPage() {
       setOnlineCount(count);
     });
 
-    socket.on('joined', ({ me, members, tableId }) => {
+    socket.on('joined', ({ me, members, tableId, history }) => {
       setConnected(true);
       setMe(me);
       setMembers(members);
@@ -1052,6 +1065,29 @@ export default function ChaChokroPage() {
         snack: me?.snack || null
       });
       trackSeenMembers(members, me?.seat);
+
+      if (Array.isArray(history) && history.length > 0) {
+        setMessages((prev) => {
+          const byId = new Map(prev.map((m) => [m.id, m]));
+          const next = [...prev];
+          history.forEach((item) => {
+            if (byId.has(item.id)) {
+              const idx = next.findIndex((m) => m.id === item.id);
+              if (idx !== -1) {
+                next[idx] = {
+                  ...next[idx],
+                  reactions: item.reactions || next[idx].reactions || {},
+                  votes: item.votes || next[idx].votes,
+                  seenBy: item.seenBy || next[idx].seenBy || []
+                };
+              }
+            } else {
+              next.push(item);
+            }
+          });
+          return next;
+        });
+      }
 
       const existingTea = getSavedTeaState();
       if (!existingTea) {
@@ -1182,6 +1218,7 @@ export default function ChaChokroPage() {
       if (teaTimerRef.current) clearTimeout(teaTimerRef.current);
       if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
       if (plusHintTimerRef.current) clearTimeout(plusHintTimerRef.current);
+      if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
       socket.disconnect();
     };
   }, []);
@@ -1243,8 +1280,54 @@ export default function ChaChokroPage() {
     }
   }, [unreadCount, teaFinished, lang, copy]);
 
+  // ফোনের Back বাটন প্রোটেকশন (চ্যাট রুম থেকে হুট করে অন্য সাইটে না যাওয়ার জন্য)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hasJoined) return;
+
+    if (!window.history.state?.chaChat) {
+      window.history.pushState({ chaChat: true }, '');
+    }
+
+    const handlePopState = () => {
+      if (showEndChatModal) {
+        window.history.pushState({ chaChat: true }, '');
+        return;
+      }
+      if (showNewTableTeaModal) {
+        setShowNewTableTeaModal(false);
+        window.history.pushState({ chaChat: true }, '');
+        return;
+      }
+      if (showNextModal) {
+        setShowNextModal(false);
+        window.history.pushState({ chaChat: true }, '');
+        return;
+      }
+      if (exitIntent) {
+        setExitIntent(null);
+        window.history.pushState({ chaChat: true }, '');
+        return;
+      }
+      setShowActionDrawer(false);
+      setShowHeaderMenu(false);
+      setActiveMsgMenu(null);
+      setExitIntent('end');
+      window.history.pushState({ chaChat: true }, '');
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [hasJoined, showEndChatModal, showNewTableTeaModal, showNextModal, exitIntent]);
+
   // মোবাইল Swipe-to-Reply + Long Press Reaction
   const handleTouchStart = (e, msgId) => {
+    if (e.touches.length > 1) {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      setSwipingMsgId(null);
+      setSwipeOffset(0);
+      return;
+    }
+
     touchStartXRef.current = e.touches[0].clientX;
     touchStartYRef.current = e.touches[0].clientY;
     setSwipingMsgId(msgId);
@@ -1255,10 +1338,17 @@ export default function ChaChokroPage() {
       setActiveMsgMenu(msgId);
       setSwipingMsgId(null);
       setSwipeOffset(0);
-    }, 420);
+    }, 580);
   };
 
   const handleTouchMove = (e, msgId, isMe) => {
+    if (e.touches.length > 1) {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      setSwipingMsgId(null);
+      setSwipeOffset(0);
+      return;
+    }
+
     const deltaX = e.touches[0].clientX - touchStartXRef.current;
     const deltaY = Math.abs(e.touches[0].clientY - touchStartYRef.current);
 
@@ -1460,6 +1550,28 @@ export default function ChaChokroPage() {
   const handleReaction = (messageId, emoji) => {
     if (!socketRef.current) return;
     socketRef.current.emit('toggle_reaction', { messageId, emoji });
+    setActiveMsgMenu(null);
+  };
+
+  const handleCopyMessage = async (text) => {
+    if (!text) return;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopyToast(copy.copiedToast);
+      if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+      copyToastTimerRef.current = setTimeout(() => setCopyToast(''), 1800);
+    } catch (e) {}
     setActiveMsgMenu(null);
   };
 
@@ -2365,6 +2477,13 @@ export default function ChaChokroPage() {
                     ))}
                     <div className="mx-1 h-3.5 w-[1px] bg-current opacity-15" />
                     <button
+                      onClick={() => handleCopyMessage(msg.text)}
+                      className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[#d98b3c] transition hover:bg-[#d98b3c]/15"
+                    >
+                      <CopyIcon />
+                      <span>{copy.copyBtn}</span>
+                    </button>
+                    <button
                       onClick={() => {
                         setReplyTo(msg);
                         setActiveMsgMenu(null);
@@ -2531,7 +2650,12 @@ export default function ChaChokroPage() {
           </div>
         )}
 
-        {/* নম্বর/লিংক ব্লক ওয়ার্নিং */}
+        {/* কপি টোস্ট / নম্বর-লিংক ব্লক ওয়ার্নিং */}
+        {copyToast && (
+          <div className="bg-[#2a1f16] px-4 py-1.5 text-center text-[11px] font-medium text-[#e5a663]">
+            ✓ {copyToast}
+          </div>
+        )}
         {filterWarning && (
           <div className="bg-[#2a1814] px-4 py-1.5 text-center text-[11px] text-[#f0a58e]">
             {filterWarning}
