@@ -1900,10 +1900,10 @@ export default function ChaChokroPage() {
   if (!hasJoined) {
     return (
       <main
-        className={`min-h-[100dvh] w-full flex items-center justify-center px-4 py-6 ${t.pageBg}`}
+        className={`min-h-[100dvh] w-full flex items-center justify-center px-4 py-3 ${t.pageBg}`}
         onClick={() => showHomeThemeMenu && setShowHomeThemeMenu(false)}
       >
-        <div className="w-full max-w-[400px] flex flex-col gap-3">
+        <div className="w-full max-w-[400px] flex flex-col gap-2">
           {/* ল্যাঙ্গুয়েজ ও থিম সুইচ */}
           <div className="relative flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
             <div className={`inline-flex items-center rounded-full border p-0.5 text-[11px] font-medium ${t.cardBg}`}>
@@ -1964,47 +1964,47 @@ export default function ChaChokroPage() {
           </div>
 
           {/* মূল হোম কার্ড */}
-          <div className={`w-full rounded-[28px] border px-6 py-8 sm:px-8 sm:py-9 flex flex-col items-center text-center shadow-[0_20px_60px_rgba(0,0,0,0.35)] ${t.cardBg}`}>
-            <div className="flex flex-col items-center justify-center mb-6">
-              <TeaCupEmblem className={`h-10 w-10 mb-2 ${t.accentText}`} />
-              <span className="text-[19px] font-bold tracking-tight leading-tight">
+          <div className={`w-full rounded-[26px] border px-6 py-5 sm:px-7 sm:py-6 flex flex-col items-center text-center shadow-[0_20px_60px_rgba(0,0,0,0.35)] ${t.cardBg}`}>
+            <div className="flex flex-col items-center justify-center mb-3.5">
+              <TeaCupEmblem className={`h-9 w-9 mb-1.5 ${t.accentText}`} />
+              <span className="text-[18px] font-bold tracking-tight leading-tight">
                 {copy.brandTitle}
               </span>
             </div>
 
-            <h1 className="text-[25px] sm:text-[28px] font-bold leading-[1.32] tracking-tight mb-3.5">
+            <h1 className="text-[23px] sm:text-[25px] font-bold leading-[1.28] tracking-tight mb-2.5">
               {copy.heroLine1}
               <br />
               {copy.heroLine2}
             </h1>
 
-            <p className={`text-[13.5px] leading-relaxed mb-5 ${t.muted}`}>
+            <p className={`text-[13px] leading-snug mb-3.5 ${t.muted}`}>
               {copy.heroSub1}
               <br />
               {copy.heroSub2}
             </p>
 
-            <div className={`inline-flex items-center gap-2 text-xs font-medium mb-6 ${t.muted}`}>
+            <div className={`inline-flex items-center gap-2 text-xs font-medium mb-4 ${t.muted}`}>
               <UsersIcon className={`h-4 w-4 ${t.accentText}`} />
               <span>{copy.maxGuests}</span>
             </div>
 
             <button
               onClick={handleJoinTable}
-              className="w-full py-3.5 rounded-full bg-[#d98b3c] hover:bg-[#e59a4d] text-[#110d0a] font-bold text-base shadow-[0_6px_24px_rgba(217,139,60,0.25)] active:scale-[0.98] transition-all cursor-pointer mb-4"
+              className="w-full py-3 rounded-full bg-[#d98b3c] hover:bg-[#e59a4d] text-[#110d0a] font-bold text-[15px] shadow-[0_6px_24px_rgba(217,139,60,0.25)] active:scale-[0.98] transition-all cursor-pointer mb-3.5"
             >
               {copy.joinBtn}
             </button>
 
             {/* চা সিলেকশন */}
-            <div className="w-full grid grid-cols-4 gap-1.5 mb-5">
+            <div className="w-full grid grid-cols-4 gap-1.5 mb-4">
               {TEA_OPTIONS.map((tea) => {
                 const isActive = selectedTea === tea;
                 return (
                   <button
                     key={tea}
                     onClick={() => setSelectedTea(tea)}
-                    className={`py-2 px-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                    className={`py-1.5 px-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
                       isActive
                         ? t.optionActive
                         : `${t.inputBg} ${t.muted} border border-current/10`
@@ -2016,7 +2016,7 @@ export default function ChaChokroPage() {
               })}
             </div>
 
-            <div className={`w-full pt-4 border-t border-current/10 flex items-center justify-center text-[11.5px] ${t.muted}`}>
+            <div className={`w-full pt-3 border-t border-current/10 flex items-center justify-center text-[11.5px] ${t.muted}`}>
               <span>{copy.homeFooter}</span>
             </div>
           </div>
