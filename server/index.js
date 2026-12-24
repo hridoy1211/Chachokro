@@ -53,6 +53,7 @@ const tablePollDecks = new Map();
 const offlineTimers = new Map();
 
 let tableCounter = 1;
+let guestCounter = 1;
 let msgSeq = 1;
 let totalVisitsSinceStart = 0;
 const activeClients = new Map(); // clientId -> Set of socket.id
@@ -313,8 +314,9 @@ function findMemberByClientId(targetClientId) {
 
 // ক্লায়েন্টে পাঠানোর জন্য মেম্বার লিস্টের নিরাপদ কপি
 function serializeMembers(members) {
-  return members.map(({ id, seat, tea, snack, online, away }) => ({
+  return members.map(({ id, guestId, seat, tea, snack, online, away }) => ({
     id,
+    guestId,
     seat,
     tea,
     snack: snack || null,
@@ -358,6 +360,17 @@ io.on('connection', (socket) => {
   activeClients.get(clientId).add(socket.id);
   broadcastOnlineCount();
 
+  const takeOverOldSocket = (oldSocketId, tableId) => {
+    if (!oldSocketId || oldSocketId === socket.id) return;
+    const oldSocket = io.sockets.sockets.get(oldSocketId);
+    if (oldSocket) {
+      oldSocket.leave(tableId);
+      oldSocket.emit('session_taken_over');
+    } else {
+      io.to(oldSocketId).emit('session_taken_over');
+    }
+  };
+
   const joinTable = (tea = 'দুধ চা', snack = null, excludeTableId = null) => {
     totalVisitsSinceStart++;
     currentTableId = findOrCreateTable(excludeTableId);
@@ -368,6 +381,7 @@ io.on('connection', (socket) => {
 
     const newUser = {
       id: socket.id,
+      guestId: `g_${guestCounter++}`,
       clientId,
       seat,
       tea: cleanTea,
@@ -475,9 +489,7 @@ io.on('connection', (socket) => {
     if (existing) {
       const { tableId, members, member } = existing;
       clearOfflineTimer(tableId, member.seat);
-      if (member.id !== socket.id) {
-        io.to(member.id).emit('session_taken_over');
-      }
+      takeOverOldSocket(member.id, tableId);
       member.id = socket.id;
       member.online = true;
       member.away = false;
@@ -503,6 +515,32 @@ io.on('connection', (socket) => {
 
   socket.on('reconnect_table', ({ tableId, seat, tea = 'দুধ চা', snack = null } = {}) => {
     if (currentTableId) leaveTableExplicitly();
+    const existingByClient = findMemberByClientId(clientId);
+    if (existingByClient && existingByClient.tableId !== tableId) {
+      const { tableId: activeTableId, members: activeMembers, member: activeMember } = existingByClient;
+      clearOfflineTimer(activeTableId, activeMember.seat);
+      takeOverOldSocket(activeMember.id, activeTableId);
+      activeMember.id = socket.id;
+      activeMember.online = true;
+      activeMember.away = false;
+      currentTableId = activeTableId;
+      socket.join(currentTableId);
+
+      const payload = serializeMembers(activeMembers);
+      const memberHistory = (tableMessages.get(currentTableId) || []).filter(
+        (m) => (m.seq || 0) >= (activeMember.joinedSeq || 0)
+      );
+      socket.emit('joined', {
+        me: activeMember,
+        members: payload,
+        tableId: currentTableId,
+        history: memberHistory
+      });
+      socket.to(currentTableId).emit('members_updated', { members: payload });
+      io.to(currentTableId).emit('network_status', { seat: activeMember.seat, unstable: false });
+      return;
+    }
+
     if (!tableId || !tables.has(tableId)) {
       joinTable(tea, snack, null);
       return;
@@ -516,9 +554,7 @@ io.on('connection', (socket) => {
     // আগে থেকেই এই সিটে থাকলে (offline থেকে ফিরলে বা একই ব্রাউজারের অন্য ট্যাব হলে) একই সিটে বসাও
     const existingMember = members.find((m) => m.seat === seat);
     if (existingMember && (existingMember.online === false || existingMember.clientId === clientId)) {
-      if (existingMember.id !== socket.id) {
-        io.to(existingMember.id).emit('session_taken_over');
-      }
+      takeOverOldSocket(existingMember.id, tableId);
       existingMember.id = socket.id;
       existingMember.clientId = clientId;
       existingMember.online = true;
@@ -548,6 +584,7 @@ io.on('connection', (socket) => {
       const targetSeat = existingMember ? getAvailableSeat(members) : seat;
       const user = {
         id: socket.id,
+        guestId: `g_${guestCounter++}`,
         clientId,
         seat: targetSeat,
         tea: cleanTea,
@@ -635,12 +672,14 @@ io.on('connection', (socket) => {
         ? {
             id: String(replyTo.id || ''),
             seat: Number(replyTo.seat) || 1,
+            guestId: replyTo.guestId ? String(replyTo.guestId) : null,
             text: replyTo.text.slice(0, 200)
           }
         : null;
 
     const chatMsg = {
       id: `msg_${Date.now()}_${Math.random()}`,
+      guestId: sender.guestId,
       seat: sender.seat,
       tea: sender.tea,
       text: rawText,

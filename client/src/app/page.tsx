@@ -97,6 +97,7 @@ const UI_TEXT = {
     hiddenReply: 'লুকানো অতিথির মেসেজ',
     disconnectedWarn: 'কানেকশন নেই, একটু পর আবার চেষ্টা করুন।',
     maxLenWarn: 'মেসেজ সর্বোচ্চ ৫০০ অক্ষরের মধ্যে হতে হবে।',
+    sessionTakenOver: 'আড্ডা অন্য ট্যাবে খোলা আছে।',
     endChat: 'আড্ডা শেষ',
     theme: 'থিম',
     language: 'ভাষা',
@@ -207,6 +208,7 @@ const UI_TEXT = {
     hiddenReply: 'Hidden guest message',
     disconnectedWarn: 'Disconnected, please try again.',
     maxLenWarn: 'Message must be 500 characters or fewer.',
+    sessionTakenOver: 'Chat is open in another tab.',
     endChat: 'End Chat',
     theme: 'Theme',
     language: 'Language',
@@ -810,7 +812,7 @@ export default function ChaChokroPage() {
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
   const [msgMoreMenuId, setMsgMoreMenuId] = useState(null);
   const [emojiPickerMsgId, setEmojiPickerMsgId] = useState(null);
-  const [hiddenSeats, setHiddenSeats] = useState([]);
+  const [hiddenGuestIds, setHiddenGuestIds] = useState([]);
   const [seatMenuFor, setSeatMenuFor] = useState(null);
   const [expandedSeenMsgId, setExpandedSeenMsgId] = useState(null);
   const [expandedReactionKey, setExpandedReactionKey] = useState(null);
@@ -1176,7 +1178,7 @@ export default function ChaChokroPage() {
         setActiveMsgMenu(null);
         setMsgMoreMenuId(null);
         setEmojiPickerMsgId(null);
-        setHiddenSeats([]);
+        setHiddenGuestIds([]);
         setSeatMenuFor(null);
         setExpandedSeenMsgId(null);
         setExpandedReactionKey(null);
@@ -1216,9 +1218,10 @@ export default function ChaChokroPage() {
     socket.on('members_updated', ({ members }) => {
       setMembers(members);
       const activeSeats = members.map((m) => m.seat);
+      const activeGuestIds = members.map((m) => m.guestId).filter(Boolean);
       setUnstableSeats((prev) => prev.filter((s) => activeSeats.includes(s)));
       setTypingSeats((prev) => prev.filter((s) => activeSeats.includes(s)));
-      setHiddenSeats((prev) => prev.filter((s) => activeSeats.includes(s)));
+      setHiddenGuestIds((prev) => prev.filter((g) => activeGuestIds.includes(g)));
       setSeatMenuFor((prev) => (prev && !activeSeats.includes(prev) ? null : prev));
 
       const mySession = getSavedSession();
@@ -1246,7 +1249,6 @@ export default function ChaChokroPage() {
       if (sysMsg.action === 'leave' && sysMsg.seat) {
         setUnstableSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
         setTypingSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
-        setHiddenSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
         setSeatMenuFor((prev) => (prev === sysMsg.seat ? null : prev));
       }
     });
@@ -1346,8 +1348,9 @@ export default function ChaChokroPage() {
       setActiveMsgMenu(null);
       setMsgMoreMenuId(null);
       setEmojiPickerMsgId(null);
-      setHiddenSeats([]);
+      setHiddenGuestIds([]);
       setSeatMenuFor(null);
+      showWarning(UI_TEXT[langRef.current].sessionTakenOver);
     });
 
     return () => {
@@ -1612,6 +1615,8 @@ export default function ChaChokroPage() {
     }
     clearSession();
     currentTableIdRef.current = null;
+
+    const freshStats = createInitialStats(teaToUse, snackToUse, Date.now());
     setHasJoined(false);
     setMe(null);
     setMembers([]);
@@ -1622,7 +1627,7 @@ export default function ChaChokroPage() {
     setActiveMsgMenu(null);
     setMsgMoreMenuId(null);
     setEmojiPickerMsgId(null);
-    setHiddenSeats([]);
+    setHiddenGuestIds([]);
     setSeatMenuFor(null);
     setTypingSeats([]);
     setUnstableSeats([]);
@@ -1680,7 +1685,7 @@ export default function ChaChokroPage() {
       {
         text: textToSend,
         replyTo: prevReply
-          ? { id: prevReply.id, seat: prevReply.seat, text: prevReply.text }
+          ? { id: prevReply.id, seat: prevReply.seat, guestId: prevReply.guestId || null, text: prevReply.text }
           : null
       },
       (res) => {
@@ -1790,10 +1795,11 @@ export default function ChaChokroPage() {
     setEmojiPickerMsgId(null);
   };
 
-  const toggleHideSeat = (seatNum) => {
-    setHiddenSeats((prev) => {
-      const next = prev.includes(seatNum) ? prev.filter((s) => s !== seatNum) : [...prev, seatNum];
-      if (next.includes(seatNum) && replyTo?.seat === seatNum) {
+  const toggleHideGuest = (guestId, seatNum) => {
+    if (!guestId) return;
+    setHiddenGuestIds((prev) => {
+      const next = prev.includes(guestId) ? prev.filter((g) => g !== guestId) : [...prev, guestId];
+      if (next.includes(guestId) && (replyTo?.guestId === guestId || replyTo?.seat === seatNum)) {
         setReplyTo(null);
       }
       return next;
@@ -1836,6 +1842,7 @@ export default function ChaChokroPage() {
 
   const confirmExitToReceipt = () => {
     setExitIntent(null);
+    currentTableIdRef.current = null;
     setReceiptDurationMin(
       sessionStats.startedAt
         ? Math.max(1, Math.round((Date.now() - sessionStats.startedAt) / 60000))
@@ -2004,7 +2011,7 @@ export default function ChaChokroPage() {
     setActiveMsgMenu(null);
     setMsgMoreMenuId(null);
     setEmojiPickerMsgId(null);
-    setHiddenSeats([]);
+    setHiddenGuestIds([]);
     setSeatMenuFor(null);
     setTypingSeats([]);
     setUnstableSeats([]);
@@ -2091,9 +2098,10 @@ export default function ChaChokroPage() {
     members.find((m) => m.seat === seatNum) || null
   );
 
-  const activeTypingSeats = typingSeats.filter(
-    (s) => members.some((m) => m.seat === s) && !hiddenSeats.includes(s)
-  );
+  const activeTypingSeats = typingSeats.filter((s) => {
+    const member = members.find((m) => m.seat === s);
+    return member && (!member.guestId || !hiddenGuestIds.includes(member.guestId));
+  });
   const activeUnstableSeats = unstableSeats.filter((s) => members.some((m) => m.seat === s));
 
   // রসিদের (Exit Receipt) হিসাব
@@ -2237,6 +2245,11 @@ export default function ChaChokroPage() {
               <span>{copy.homeFooter}</span>
             </div>
           </div>
+          {filterWarning && (
+            <div className="rounded-2xl bg-[#2a1814] px-4 py-2 text-center text-xs text-[#f0a58e]">
+              {filterWarning}
+            </div>
+          )}
         </div>
       </main>
     );
@@ -2507,7 +2520,7 @@ export default function ChaChokroPage() {
                 );
               }
 
-              const isHiddenGuest = !isMe && hiddenSeats.includes(seatNum);
+              const isHiddenGuest = !isMe && Boolean(user.guestId && hiddenGuestIds.includes(user.guestId));
 
               return (
                 <div key={seatNum} className="relative flex flex-col items-center">
@@ -2586,7 +2599,7 @@ export default function ChaChokroPage() {
                       className={`absolute top-full mt-1.5 z-40 whitespace-nowrap rounded-xl border px-2.5 py-1.5 shadow-xl ${t.menuBg}`}
                     >
                       <button
-                        onClick={() => toggleHideSeat(seatNum)}
+                        onClick={() => toggleHideGuest(user.guestId, seatNum)}
                         className="text-[11px] font-medium transition hover:text-[#d98b3c]"
                       >
                         {isHiddenGuest ? copy.unhideGuest(seatNum) : copy.hideGuest(seatNum)}
@@ -2731,7 +2744,7 @@ export default function ChaChokroPage() {
             }
 
             const isMe = me && msg.seat === me.seat;
-            if (!isMe && hiddenSeats.includes(msg.seat)) {
+            if (!isMe && msg.guestId && hiddenGuestIds.includes(msg.guestId)) {
               return null;
             }
             const isMenuOpen = activeMsgMenu === msg.id;
@@ -2861,7 +2874,7 @@ export default function ChaChokroPage() {
                     <div className={`mb-1.5 inline-flex max-w-full items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] leading-snug ${t.replyPill}`}>
                       <span className="shrink-0 opacity-75">↳</span>
                       <span className="truncate">
-                        {hiddenSeats.includes(msg.replyTo.seat)
+                        {msg.replyTo.guestId && hiddenGuestIds.includes(msg.replyTo.guestId)
                           ? copy.hiddenReply
                           : `${
                               me && msg.replyTo.seat === me.seat
@@ -3153,7 +3166,7 @@ export default function ChaChokroPage() {
                 {me && replyTo.seat === me.seat ? copy.you : copy.guest(replyTo.seat)}
               </span>
               <span className={`block truncate ${t.muted}`}>
-                {hiddenSeats.includes(replyTo.seat) ? copy.hiddenReply : replyTo.text}
+                {replyTo.guestId && hiddenGuestIds.includes(replyTo.guestId) ? copy.hiddenReply : replyTo.text}
               </span>
             </div>
             <button
