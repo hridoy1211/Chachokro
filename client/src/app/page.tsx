@@ -809,6 +809,8 @@ export default function ChaChokroPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [inputText, setInputText] = useState('');
   const [replyTo, setReplyTo] = useState(null);
+  const [showMentionMenu, setShowMentionMenu] = useState(false);
+  const [lastMentionBy, setLastMentionBy] = useState(null);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
   const [msgMoreMenuId, setMsgMoreMenuId] = useState(null);
   const [emojiPickerMsgId, setEmojiPickerMsgId] = useState(null);
@@ -1287,10 +1289,22 @@ export default function ChaChokroPage() {
       if (!mySession || msg.seat !== mySession.seat) {
         if (!isMutedRef.current) playSoftTone('msg');
       }
+      const mySeatNow = mySession?.seat;
+      const isMentioned =
+        mySeatNow &&
+        msg.seat !== mySeatNow &&
+        (msg.text.includes(`@অতিথি ${mySeatNow}`) || msg.text.includes(`@Guest ${mySeatNow}`));
+
       if (typeof document !== 'undefined' && document.hidden) {
         setUnreadCount((c) => c + 1);
+        if (isMentioned) setLastMentionBy(msg.seat);
         if (notifEnabledRef.current) {
-          showSingleNotification('চা চক্র', UI_TEXT[langRef.current].notifMsg, 'chachokro-msg');
+          const notifBody = isMentioned
+            ? langRef.current === 'bn'
+              ? `অতিথি ${msg.seat} তোমাকে মেনশন করেছেন!`
+              : `Guest ${msg.seat} mentioned you!`
+            : UI_TEXT[langRef.current].notifMsg;
+          showSingleNotification('চা চক্র', notifBody, isMentioned ? 'chachokro-mention' : 'chachokro-msg');
         }
       }
     });
@@ -1300,18 +1314,16 @@ export default function ChaChokroPage() {
         prev.map((msg) => {
           if (msg.id !== messageId) return msg;
           const currentReactions = { ...(msg.reactions || {}) };
-          const seatsForEmoji = currentReactions[emoji] ? [...currentReactions[emoji]] : [];
+          const alreadySame = (currentReactions[emoji] || []).includes(seat);
 
-          if (seatsForEmoji.includes(seat)) {
-            const filtered = seatsForEmoji.filter((s) => s !== seat);
-            if (filtered.length === 0) {
-              delete currentReactions[emoji];
-            } else {
-              currentReactions[emoji] = filtered;
-            }
-          } else {
-            seatsForEmoji.push(seat);
-            currentReactions[emoji] = seatsForEmoji;
+          Object.keys(currentReactions).forEach((em) => {
+            const filtered = (currentReactions[em] || []).filter((s) => s !== seat);
+            if (filtered.length === 0) delete currentReactions[em];
+            else currentReactions[em] = filtered;
+          });
+
+          if (!alreadySame) {
+            currentReactions[emoji] = [...(currentReactions[emoji] || []), seat];
           }
 
           return { ...msg, reactions: currentReactions };
@@ -1383,6 +1395,7 @@ export default function ChaChokroPage() {
       } else {
         setIsPageVisible(true);
         setUnreadCount(0);
+        setLastMentionBy(null);
         if (hasJoined) touchSessionActivity();
       }
     };
@@ -1432,7 +1445,12 @@ export default function ChaChokroPage() {
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (unreadCount > 0 && teaFinished) {
+    if (lastMentionBy && unreadCount > 0) {
+      document.title =
+        lang === 'bn'
+          ? `অতিথি ${lastMentionBy} মেনশন করেছেন • চা চক্র`
+          : `Guest ${lastMentionBy} mentioned you • Cha Chokro`;
+    } else if (unreadCount > 0 && teaFinished) {
       document.title = `(${fmtNum(unreadCount)}) ${copy.tabTea} • চা চক্র`;
     } else if (unreadCount > 0) {
       document.title = `(${fmtNum(unreadCount)}) ${copy.tabMsg('')} • চা চক্র`;
@@ -1441,7 +1459,7 @@ export default function ChaChokroPage() {
     } else {
       document.title = 'চা চক্র | Cha Chokro';
     }
-  }, [unreadCount, teaFinished, lang, copy]);
+  }, [unreadCount, teaFinished, lang, copy, lastMentionBy, fmtNum]);
 
   // ফোনের Back বাটন প্রোটেকশন (চ্যাট রুম থেকে হুট করে অন্য সাইটে না যাওয়ার জন্য)
   useEffect(() => {
@@ -1727,7 +1745,12 @@ export default function ChaChokroPage() {
 
   const handleTextareaChange = (e) => {
     const val = e.target.value;
-    setInputText(val);
+    setInputText(val);if (/(?:^|\s)@$/.test(val)) {
+      setShowMentionMenu(true);
+    } else if (showMentionMenu && !/(?:^|\s)@[^\s]*$/.test(val)) {
+      setShowMentionMenu(false);
+    }
+
     if (filterWarning) setFilterWarning('');
     e.target.style.height = 'auto';
     e.target.style.height = `${Math.min(e.target.scrollHeight, 100)}px`;
@@ -3165,6 +3188,28 @@ export default function ChaChokroPage() {
         )}
 
         {/* স্লিম রিপ্লাই প্রিভিউ বার */}
+        {showMentionMenu && members.filter((m) => me && m.seat !== me.seat).length > 0 && (
+          <div className={`flex gap-1.5 overflow-x-auto border-t px-3.5 py-2 ${t.footerBg}`}>
+            {members
+              .filter((m) => me && m.seat !== me.seat && (!m.guestId || !hiddenGuestIds.includes(m.guestId)))
+              .map((m) => (
+                <button
+                  key={m.seat}
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    const label = `@${copy.guest(m.seat)} `;
+                    setInputText((prev) => prev.replace(/@[^\s]*$/, label));
+                    setShowMentionMenu(false);
+                    textareaRef.current?.focus();
+                  }}
+                  className={`shrink-0 rounded-full border border-[#d98b3c]/40 px-3 py-1 text-xs font-medium transition hover:bg-[#d98b3c]/20 ${t.inputBg} ${getSeatColor(theme, m.seat, me?.seat).text}`}
+                >
+                  @{copy.guest(m.seat)}
+                </button>
+              ))}
+          </div>
+        )}
         {replyTo && (
           <div className={`flex items-center justify-between border-t px-3.5 py-2 text-xs ${t.footerBg}`}>
             <div className="min-w-0 flex-1 border-l-2 border-[#d98b3c] pl-2.5">

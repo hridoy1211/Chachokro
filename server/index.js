@@ -383,7 +383,7 @@ io.on('connection', (socket) => {
   if (!activeClients.has(clientId)) {
     activeClients.set(clientId, new Set());
   }
-  
+
   activeClients.get(clientId).add(socket.id);
   socket.emit('online_count', getUniqueOnlineCount());
   broadcastOnlineCount();
@@ -863,14 +863,16 @@ io.on('connection', (socket) => {
       const targetMsg = history.find((m) => m.id === messageId);
       if (targetMsg) {
         const currentReactions = { ...(targetMsg.reactions || {}) };
-        const seatsForEmoji = currentReactions[cleanEmoji] ? [...currentReactions[cleanEmoji]] : [];
-        if (seatsForEmoji.includes(user.seat)) {
-          const filtered = seatsForEmoji.filter((s) => s !== user.seat);
-          if (filtered.length === 0) delete currentReactions[cleanEmoji];
-          else currentReactions[cleanEmoji] = filtered;
-        } else {
-          seatsForEmoji.push(user.seat);
-          currentReactions[cleanEmoji] = seatsForEmoji;
+        const alreadySame = (currentReactions[cleanEmoji] || []).includes(user.seat);
+
+        Object.keys(currentReactions).forEach((em) => {
+          const filtered = (currentReactions[em] || []).filter((s) => s !== user.seat);
+          if (filtered.length === 0) delete currentReactions[em];
+          else currentReactions[em] = filtered;
+        });
+
+        if (!alreadySame) {
+          currentReactions[cleanEmoji] = [...(currentReactions[cleanEmoji] || []), user.seat];
         }
         targetMsg.reactions = currentReactions;
       }
