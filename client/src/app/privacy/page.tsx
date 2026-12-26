@@ -34,49 +34,49 @@ const THEMES = {
 const CONTENT = {
   bn: {
     back: '← হোমে ফিরুন',
-    title: 'গোপনীয়তা নীতি ও নিয়মাবলি',
-    subtitle: 'চা চক্র কীভাবে আপনার প্রাইভেসি রক্ষা করে',
+    title: 'গোপনীয়তা ও আড্ডার নিয়ম',
+    subtitle: 'আপনার পরিচয় এখানে সবসময়ই গোপন থাকে',
     updated: 'সর্বশেষ আপডেট: ডিসেম্বর ২০২৬',
     sections: [
       {
-        heading: '১. কোনো ব্যক্তিগত তথ্য নেওয়া হয় না',
-        body: 'চা চক্রে আড্ডা দিতে কোনো নাম, ইমেইল, ফোন নম্বর, পাসওয়ার্ড বা অ্যাকাউন্ট লাগে না।'
+        heading: '১. কোনো পরিচয় লাগে না',
+        body: 'এখানে আড্ডা দিতে আপনার নাম, ফোন নম্বর, ইমেইল বা কোনো অ্যাকাউন্ট খুলতে হবে না। কেউ আপনাকে চিনবে না, আপনিও কাউকে না।'
       },
       {
-        heading: '২. জিরো চ্যাট হিস্ট্রি',
-        body: 'কোনো চ্যাট ডেটাবেজে সেভ করা হয় না। আপনি টেবিল ছেড়ে বের হয়ে গেলে বা টেবিল ফাঁকা হলে সার্ভারের মেমোরি ও আপনার ব্রাউজার (localStorage) থেকে কথোপকথন মুছে যায়।'
+        heading: '২. কোনো গল্প জমা থাকে না',
+        body: 'আপনার কথাবার্তা কোথাও সেভ করে রাখা হয় না। আড্ডা শেষ করে বের হয়ে গেলেই সব লেখা চিরতরে মুছে যায়।'
       },
       {
-        heading: '৩. নিরাপত্তার জন্য যা ব্যবহার হয়',
-        body: 'রিলোড বা নেটওয়ার্ক ড্রপের পর একই টেবিলে ফেরার জন্য ও আসল অনলাইন সংখ্যা দেখাতে ব্রাউজারে একটি র‍্যান্ডম clientId রাখা হয়। স্প্যাম ও অতিরিক্ত কানেকশন ঠেকাতে অস্থায়ীভাবে IP-ভিত্তিক লিমিট ব্যবহার করা হয়। থিম ও ভাষার পছন্দ শুধু আপনার ব্রাউজারেই থাকে।'
+        heading: '৩. নেটওয়ার্ক গেলে আবার ফিরতে পারবেন',
+        body: 'মাঝপথে ফোনের নেটওয়ার্ক চলে গেলে বা পেজ রিলোড দিলে যেন একই টেবিলে আবার বসতে পারেন, শুধু সেটুকুর জন্যই সাময়িকভাবে আপনার ব্রাউজার মনে রাখে। আপনি কোন থিম বা ভাষা পছন্দ করেছেন, সেটাও শুধু আপনার ফোনেই থাকে।'
       },
       {
-        heading: '৪. কমিউনিটি গাইডলাইন',
-        body: 'সবার নিরাপত্তার জন্য চ্যাটে ফোন নম্বর, যেকোনো লিংক, সোশ্যাল মিডিয়া আইডি বা অশালীন শব্দ শেয়ার করা নিষেধ। কোনো অতিথিকে বিরক্তিকর মনে হলে তার সিটে ক্লিক করে তাকে লুকিয়ে (Hide) রাখতে পারবেন।'
+        heading: '৪. আড্ডার ছোট্ট কিছু নিয়ম',
+        body: 'সবার নিরাপত্তার জন্য এখানে ফোন নম্বর, ফেসবুক বা কোনো লিংক এবং খারাপ ভাষা ব্যবহার করা নিষেধ। কোনো অতিথির কথা ভালো না লাগলে তার ওপর ট্যাপ করে তাকে লুকিয়ে রাখতে পারবেন।'
       }
     ]
   },
   en: {
     back: '← Back to Home',
-    title: 'Privacy Policy & Guidelines',
-    subtitle: 'How Cha Chokro protects your privacy',
+    title: 'Privacy & Table Rules',
+    subtitle: 'Your identity stays completely private here',
     updated: 'Last updated: December 2026',
     sections: [
       {
-        heading: '1. No Personal Data Required',
-        body: 'Cha Chokro requires no name, email, phone number, password, or account to join a table.'
+        heading: '1. No Identity Needed',
+        body: 'You do not need a name, phone number, email, or account to join a table. Nobody knows who you are.'
       },
       {
-        heading: '2. Zero Chat History',
-        body: 'Conversations are not saved in any database. When you leave a table or the table becomes empty, messages are cleared from server memory and your browser (localStorage).'
+        heading: '2. Nothing Is Saved',
+        body: 'Your conversations are never stored permanently. Once you leave the table, all messages disappear for good.'
       },
       {
-        heading: '3. Minimal Technical Data',
-        body: 'A random clientId is stored locally to support reconnection and accurate online counts. Temporary IP-based connection limits help prevent spam or abuse. Theme and language preferences stay only in your browser.'
+        heading: '3. Easy Reconnection',
+        body: 'If your internet drops or you refresh the page, your browser temporarily remembers your seat so you can rejoin the same table. Your theme and language choices stay only on your device.'
       },
       {
-        heading: '4. Community Guidelines',
-        body: 'For everyone’s safety, sharing phone numbers, links, social media handles, or abusive language is not allowed. You can tap any guest’s seat to hide them if needed.'
+        heading: '4. Simple Table Rules',
+        body: 'To keep everyone safe, sharing phone numbers, links, social media IDs, or abusive words is not allowed. If someone bothers you, just tap their seat to hide them.'
       }
     ]
   }
