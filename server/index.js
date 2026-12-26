@@ -57,6 +57,14 @@ let guestCounter = 1;
 let msgSeq = 1;
 let totalVisitsSinceStart = 0;
 const activeClients = new Map(); // clientId -> Set of socket.id
+const ipConnections = new Map(); // ip -> count
+const MAX_CONN_PER_IP = 10;
+
+function getClientIp(socket) {
+  const forwarded = socket.handshake.headers['x-forwarded-for'];
+  if (forwarded) return String(forwarded).split(',')[0].trim();
+  return socket.handshake.address || 'unknown';
+}
 
 // ========================
 // হেলপার ফাংশন
@@ -253,8 +261,19 @@ function getUniqueOnlineCount() {
   return activeClients.size;
 }
 
+let lastBroadcastCount = -1;
+let onlineBroadcastTimer = null;
+
 function broadcastOnlineCount() {
-  io.emit('online_count', getUniqueOnlineCount());
+  if (onlineBroadcastTimer) return;
+  onlineBroadcastTimer = setTimeout(() => {
+    onlineBroadcastTimer = null;
+    const count = getUniqueOnlineCount();
+    if (count !== lastBroadcastCount) {
+      lastBroadcastCount = count;
+      io.emit('online_count', count);
+    }
+  }, 4000);
 }
 
 function findOrCreateTable(excludeTableId = null) {
@@ -340,6 +359,13 @@ app.get('/stats', (req, res) => {
 // Socket.io ইভেন্ট
 // ========================
 io.on('connection', (socket) => {
+  const clientIp = getClientIp(socket);
+  const currentIpCount = ipConnections.get(clientIp) || 0;
+  if (currentIpCount >= MAX_CONN_PER_IP) {
+    socket.disconnect(true);
+    return;
+  }
+  ipConnections.set(clientIp, currentIpCount + 1);
   let currentTableId = null;
   const rateLimits = new Map();
   const isRateLimited = (bucket, windowMs, maxHits) => {
@@ -909,6 +935,9 @@ io.on('connection', (socket) => {
     }
     markUserOffline();
     setTimeout(broadcastOnlineCount, 200);
+    const nextIpCount = (ipConnections.get(clientIp) || 1) - 1;
+    if (nextIpCount <= 0) ipConnections.delete(clientIp);
+    else ipConnections.set(clientIp, nextIpCount);
   });
 });
 

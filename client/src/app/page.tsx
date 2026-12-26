@@ -1616,7 +1616,6 @@ export default function ChaChokroPage() {
     clearSession();
     currentTableIdRef.current = null;
 
-    const freshStats = createInitialStats(teaToUse, snackToUse, Date.now());
     setHasJoined(false);
     setMe(null);
     setMembers([]);
