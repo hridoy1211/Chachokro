@@ -2240,8 +2240,15 @@ export default function ChaChokroPage() {
               })}
             </div>
 
-            <div className={`w-full pt-2.5 border-t border-current/10 flex items-center justify-center text-[11.5px] ${t.muted}`}>
+            <div className={`w-full pt-2.5 border-t border-current/10 flex items-center justify-center gap-2 text-[11.5px] ${t.muted}`}>
               <span>{copy.homeFooter}</span>
+              <span className="opacity-40">·</span>
+              <a
+                href="/privacy"
+                className="underline decoration-current/30 underline-offset-2 transition hover:text-[#d98b3c]"
+              >
+                {lang === 'bn' ? 'গোপনীয়তা' : 'Privacy'}
+              </a>
             </div>
           </div>
           {filterWarning && (
