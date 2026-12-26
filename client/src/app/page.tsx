@@ -118,10 +118,10 @@ const UI_TEXT = {
     refillTitle: 'আরেক কাপ চা নেবে?',
     confirmRefill: 'অর্ডার দাও',
     connecting: 'সার্ভারের সাথে সংযুক্ত হচ্ছে...',
-    waiting: 'তুমি প্রথমে বসেছো। আরও ৩টা চেয়ার খালি আছে ☕',
+    waiting: 'তুমি প্রথমে বসেছো। আরও ৩টা চেয়ার খালি আছে ☕',
     reply: 'রিপ্লাই',
     copyBtn: 'কপি',
-    copiedToast: 'মেসেজ কপি হয়েছে',
+    copiedToast: 'মেসেজ কপি হয়েছে',
     typing: (list) => `${list} লিখছেন...`,
     unstable: (list) => `${list}-এর নেটওয়ার্কে সমস্যা হচ্ছে...`,
     greetings: ['হাই সবাই! কী নিয়ে আড্ডা চলছে?', 'আসসালামু আলাইকুম! আমিও বসলাম'],
@@ -159,22 +159,22 @@ const UI_TEXT = {
     phoneWarn: 'প্রাইভেসির জন্য ফোন নম্বর শেয়ার করা যাবে না।',
     linkWarn: 'প্রাইভেসির জন্য কোনো লিংক বা সোশ্যাল মিডিয়া শেয়ার করা যাবে না।',
     sysJoin: (tea, snack) =>
-      snack ? `তুমি টেবিলে বসেছো (${tea} ও ${snack})` : `তুমি টেবিলে বসেছো (${tea})`,
+      snack ? `তুমি ${tea} ও ${snack} নিয়ে আড্ডায় বসলে ☕` : `তুমি ${tea} নিয়ে আড্ডায় বসলে ☕`,
     sysRefill: (tea, snack) =>
       snack
-        ? `তুমি এক কাপ ${tea} ও সাথে ${snack} রিফিল করেছো ☕`
-        : `তুমি এক কাপ ${tea} রিফিল করেছো ☕`,
-    sysSnack: (snack) => `তুমি সাথে ${snack} নিয়েছো`,
+        ? `আরেক কাপ ${tea} রিফিল করলে, সাথে ${snack} ☕`
+        : `আরেক কাপ ${tea} রিফিল করলে ☕`,
+    sysSnack: (snack) => `সাথে ${snack} অর্ডার করলে`,
     sysOtherJoin: (seat, tea, snack) =>
       snack
-        ? `অতিথি ${seat} টেবিলে বসেছেন (${tea} ও ${snack})`
-        : `অতিথি ${seat} টেবিলে বসেছেন (${tea})`,
+        ? `অতিথি ${seat} ${tea} ও ${snack} নিয়ে আড্ডায় বসলেন`
+        : `অতিথি ${seat} ${tea} নিয়ে আড্ডায় বসলেন`,
     sysOtherRefill: (seat, tea, snack) =>
       snack
-        ? `অতিথি ${seat} এক কাপ ${tea} ও সাথে ${snack} রিফিল করলেন ☕`
-        : `অতিথি ${seat} এক কাপ ${tea} রিফিল করলেন ☕`,
+        ? `অতিথি ${seat} আরেক কাপ ${tea} রিফিল করলেন, সাথে ${snack} ☕`
+        : `অতিথি ${seat} আরেক কাপ ${tea} রিফিল করলেন ☕`,
     sysOtherSnack: (seat, snack) => `অতিথি ${seat} সাথে ${snack} নিলেন`,
-    sysOtherLeave: (seat) => `অতিথি ${seat} টেবিল থেকে উঠে গেছেন`,
+    sysOtherLeave: (seat) => `অতিথি ${seat} আপাতত বিদায় নিলেন`,
     notifTea: '☕ তোমার চা শেষ! রিফিল করো।',
     notifMsg: 'নতুন মেসেজ এসেছে।',
     tabMsg: (n) => `${n} নতুন মেসেজ`,
@@ -270,22 +270,22 @@ const UI_TEXT = {
     phoneWarn: 'Phone numbers cannot be shared for privacy.',
     linkWarn: 'Links or social media cannot be shared for privacy.',
     sysJoin: (tea, snack) =>
-      snack ? `You joined the table (${tea} & ${snack})` : `You joined the table (${tea})`,
+      snack ? `You pulled up a chair with ${tea} & ${snack} ☕` : `You pulled up a chair with ${tea} ☕`,
     sysRefill: (tea, snack) =>
       snack
-        ? `You refilled ${tea} with ${snack} ☕`
-        : `You refilled a cup of ${tea} ☕`,
-    sysSnack: (snack) => `You ordered ${snack} on the side`,
+        ? `You refilled ${tea} with ${snack} on the side ☕`
+        : `You refilled another cup of ${tea} ☕`,
+    sysSnack: (snack) => `You added ${snack} on the side`,
     sysOtherJoin: (seat, tea, snack) =>
       snack
-        ? `Guest ${seat} joined the table (${tea} & ${snack})`
-        : `Guest ${seat} joined the table (${tea})`,
+        ? `Guest ${seat} joined the adda with ${tea} & ${snack}`
+        : `Guest ${seat} joined the adda with ${tea}`,
     sysOtherRefill: (seat, tea, snack) =>
       snack
-        ? `Guest ${seat} refilled ${tea} with ${snack} ☕`
-        : `Guest ${seat} refilled a cup of ${tea} ☕`,
+        ? `Guest ${seat} refilled ${tea} with ${snack} on the side ☕`
+        : `Guest ${seat} refilled another cup of ${tea} ☕`,
     sysOtherSnack: (seat, snack) => `Guest ${seat} ordered ${snack} on the side`,
-    sysOtherLeave: (seat) => `Guest ${seat} left the table`,
+    sysOtherLeave: (seat) => `Guest ${seat} stepped away from the table`,
     notifTea: '☕ Your tea is finished! Refill now.',
     notifMsg: 'New message received.',
     tabMsg: (n) => `${n} new message`,
