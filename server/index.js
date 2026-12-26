@@ -383,7 +383,9 @@ io.on('connection', (socket) => {
   if (!activeClients.has(clientId)) {
     activeClients.set(clientId, new Set());
   }
+  
   activeClients.get(clientId).add(socket.id);
+  socket.emit('online_count', getUniqueOnlineCount());
   broadcastOnlineCount();
 
   const takeOverOldSocket = (oldSocketId, tableId) => {

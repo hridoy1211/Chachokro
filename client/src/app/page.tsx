@@ -3362,7 +3362,6 @@ export default function ChaChokroPage() {
       )}
 
       {/* আড্ডার হিসাব / রশিদ মোডাল */}
-      {/* আড্ডার হিসাব / রশিদ মোডাল */}
       {showEndChatModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
