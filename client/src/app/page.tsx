@@ -2451,6 +2451,31 @@ export default function ChaChokroPage() {
         .plus-hint-anim {
           animation: plusHintFade 2.85s ease-in-out forwards;
         }
+          @keyframes sheetFadeIn {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+        @keyframes sheetSlideUp {
+          from {
+            transform: translateY(100%);
+            opacity: 0.7;
+          }
+          to {
+            transform: translateY(0);
+            opacity: 1;
+          }
+        }
+        .sheet-backdrop-anim {
+          animation: sheetFadeIn 0.2s ease-out forwards;
+        }
+        .sheet-panel-anim {
+          animation: sheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          will-change: transform;
+        }
       `}</style>
 
       <div className={`relative flex h-full w-full flex-col overflow-hidden md:max-w-[440px] md:rounded-[26px] md:border md:border-current/10 md:shadow-2xl ${t.shellBg}`}>
@@ -3362,7 +3387,7 @@ export default function ChaChokroPage() {
 
           return (
             <div
-              className="absolute inset-0 z-40 flex items-end justify-center bg-black/45 backdrop-blur-[1.5px]"
+              className="sheet-backdrop-anim absolute inset-0 z-40 flex items-end justify-center bg-black/45 backdrop-blur-[1.5px]"
               onClick={() => {
                 setActiveMsgMenu(null);
                 setMsgMoreMenuId(null);
@@ -3370,7 +3395,7 @@ export default function ChaChokroPage() {
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className={`w-full rounded-t-3xl border-t px-4 pt-2.5 pb-5 shadow-2xl ${t.modalBg}`}
+                className={`sheet-panel-anim w-full rounded-t-3xl border-t px-4 pt-2.5 pb-5 shadow-2xl ${t.modalBg}`}
               >
                 <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-current opacity-20" />
 
@@ -3459,12 +3484,12 @@ export default function ChaChokroPage() {
       {/* ইনস্ট্যান্ট বটম-শিট ইমোজি পিকার */}
       {emojiPickerMsgId && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px]"
+          className="sheet-backdrop-anim fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px]"
           onClick={() => setEmojiPickerMsgId(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-[440px] rounded-t-3xl border-t px-4 pt-3 pb-5 shadow-2xl ${t.modalBg}`}
+            className={`sheet-panel-anim w-full max-w-[440px] rounded-t-3xl border-t px-4 pt-3 pb-5 shadow-2xl ${t.modalBg}`}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-current opacity-20" />
             <div className="mb-3 flex items-center justify-between">
