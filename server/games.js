@@ -1,7 +1,7 @@
 // server/games.js
 // সাপ লুডু (Snakes & Ladders) সার্ভার-সাইড গেম ইঞ্জিন
 
-const TURN_DURATION_MS = 15000; // প্রতি চালে ১৫ সেকেন্ড
+const TURN_DURATION_MS = 30000; // প্রতি চালে 30 সেকেন্ড
 const MIN_PLAYERS = 2;
 
 // সিট অনুযায়ী স্থায়ী (Fixed) রঙ — সবার স্ক্রিনে একই দেখাবে
