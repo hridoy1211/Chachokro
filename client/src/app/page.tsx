@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import dynamic from 'next/dynamic';
 
-const SnakeLaddersBoard = dynamic(() => import('../components/SnakeLaddersBoard'), {
+const SnakeLaddersBoard = dynamic(() => import('./components/SnakeLaddersBoard'), {
   ssr: false
 });
 
