@@ -16,11 +16,11 @@ const LADDERS = {
 };
 
 const SNAKES = {
-  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 16 },
-  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 16 },
-  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 15 },
-  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 16.5 },
-  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 17.5 }
+  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 16.5 },
+  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 16.5 },
+  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 13.5 },
+  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 14.5 },
+  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 16.5 }
 };
 
 const FIXED_SEAT_STYLES = {
@@ -234,13 +234,11 @@ export default function SnakeLaddersBoard({
   const players = game?.players || [];
   const leftPlayers = game?.leftPlayers || [];
 
-  // বোর্ডে দেখানোর জন্য সক্রিয় + চলে যাওয়া সবার লিস্ট
   const visibleSeats = useMemo(() => {
     const set = new Set([...players, ...leftPlayers]);
     return Array.from(set).sort((a, b) => a - b);
   }, [players, leftPlayers]);
 
-  // ৩০ সেকেন্ডের টার্ন টাইমার
   useEffect(() => {
     if (!game || game.status !== 'playing' || !game.turnEndsAt) return;
     const update = () => {
@@ -252,7 +250,6 @@ export default function SnakeLaddersBoard({
     return () => clearInterval(id);
   }, [game?.status, game?.turnEndsAt, game?.turnIdx]);
 
-  // রোল আসলে: ১.৫s 3D ডাইস + হালকা ক্লিক সাউন্ড → তারপর গুটির স্মুথ স্লাইড + নরম হুশ সাউন্ড
   useEffect(() => {
     const ev = game?.lastEvent;
     if (!ev || !ev.ts) {
@@ -331,7 +328,6 @@ export default function SnakeLaddersBoard({
     return () => clearScheduled();
   }, [game?.lastEvent?.ts]);
 
-  // রিম্যাচ বা লবি রিসেট সিঙ্ক
   useEffect(() => {
     if (game?.status === 'lobby' || (game?.status === 'playing' && !game?.lastEvent)) {
       clearScheduled();
@@ -528,7 +524,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও কিউট সাপ */}
+          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও কিউট সাপ — objectFit: 'fill' দিয়ে মাথা-লেজ সঠিক ঘরে বসানো */}
           <div className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden">
             {Object.entries(LADDERS).map(([fromStr, toNum]) => {
               const a = getCellCenterPct(Number(fromStr));
@@ -581,31 +577,32 @@ export default function SnakeLaddersBoard({
                     position: 'absolute',
                     left: `${midX}%`,
                     top: `${midY}%`,
-                    height: `${len + 5}%`,
+                    height: `${len + 4}%`,
                     width: `${cfg.wPct}%`,
-                    objectFit: 'contain',
+                    objectFit: 'fill',
                     transform: `translate(-50%, -50%) rotate(${angle}deg)${cfg.flip ? ' scaleX(-1)' : ''}`,
                     filter: 'drop-shadow(1px 2px 3px rgba(0,0,0,0.35))',
-                    opacity: 0.93
+                    opacity: 0.95
                   }}
                 />
               );
             })}
           </div>
 
-          {/* লেয়ার ৩: ঘরের সংখ্যা সবার ওপরে */}
+          {/* লেয়ার ৩: ঘরের সংখ্যা সবার ওপরে — কোনো সাদা বক্স নেই, ক্লিন হালকা আউটলাইন */}
           <div className="pointer-events-none absolute inset-0 z-20 grid h-full w-full grid-cols-10 grid-rows-10">
             {gridCells.map((num) => {
               const isFinish = num === 100;
               return (
-                <div key={`num_${num}`} className="relative p-[1.5px]">
+                <div key={`num_${num}`} className="relative p-[2px]">
                   <span
-                    className={`inline-block rounded-[3px] px-[2px] text-[8.5px] sm:text-[9px] font-extrabold leading-[1.1] ${
-                      isFinish
-                        ? 'bg-amber-200/85 text-[#451a03]'
-                        : 'bg-[#fdf8ee]/78 text-[#362413]'
+                    className={`inline-block text-[8.5px] sm:text-[9px] font-extrabold leading-none ${
+                      isFinish ? 'text-[#451a03]' : 'text-[#2b1b0e]'
                     }`}
-                    style={{ textShadow: '0 0.5px 0 rgba(255,255,255,0.6)' }}
+                    style={{
+                      textShadow:
+                        '-0.8px -0.8px 0 rgba(255,250,240,0.92), 0.8px -0.8px 0 rgba(255,250,240,0.92), -0.8px 0.8px 0 rgba(255,250,240,0.92), 0.8px 0.8px 0 rgba(255,250,240,0.92), 0 0 2.5px rgba(255,250,240,0.95)'
+                    }}
                   >
                     {isFinish ? '★100' : num}
                   </span>
@@ -614,7 +611,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ৪: ফ্লোটিং গুটি — স্মুথ স্লাইডিং ও চলে যাওয়া প্লেয়ারের ফেড গুটি */}
+          {/* লেয়ার ৪: ফ্লোটিং গুটি */}
           <div className="pointer-events-none absolute inset-0 z-30">
             {visibleSeats.map((seat) => {
               const isLeft = leftPlayers.includes(seat);
