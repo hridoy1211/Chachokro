@@ -2934,17 +2934,7 @@ export default function ChaChokroPage() {
                     <div className={`mb-1.5 inline-flex max-w-full items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] leading-snug ${t.replyPill}`}>
                       <span className="shrink-0 opacity-75">↳</span>
                       <span className="truncate">
-                        {msg.replyTo.guestId && hiddenGuestIds.includes(msg.replyTo.guestId)
-                          ? copy.hiddenReply
-                          : `${
-                              me && msg.replyTo.seat === me.seat
-                                ? copy.you
-                                : copy.guest(msg.replyTo.seat)
-                            } · ${msg.replyTo.text}`}
-                      </span>
-                    </div>
-                  )}
-                  {msg.replyTo.unsent
+                        {msg.replyTo.unsent
                           ? copy.unsentReply
                           : msg.replyTo.guestId && hiddenGuestIds.includes(msg.replyTo.guestId)
                             ? copy.hiddenReply
@@ -2953,6 +2943,9 @@ export default function ChaChokroPage() {
                                   ? copy.you
                                   : copy.guest(msg.replyTo.seat)
                               } · ${msg.replyTo.text}`}
+                      </span>
+                    </div>
+                  )}
                   {isMe && msg.edited && (
                     <div className={`mb-0.5 text-[9.5px] font-medium opacity-70 ${t.muted}`}>
                       {copy.editedLabel}
