@@ -1,7 +1,9 @@
 // server/games.js
 // সাপ লুডু (Snakes & Ladders) সার্ভার-সাইড গেম ইঞ্জিন
 
-const TURN_DURATION_MS = 30000; // প্রতি চালে 30 সেকেন্ড
+const crypto = require('crypto');
+
+const TURN_DURATION_MS = 30000; // প্রতি চালে ৩০ সেকেন্ড
 const MIN_PLAYERS = 2;
 
 // সিট অনুযায়ী স্থায়ী (Fixed) রঙ — সবার স্ক্রিনে একই দেখাবে
@@ -12,7 +14,7 @@ const SEAT_COLORS_MAP = {
   4: 'yellow'
 };
 
-// ছবির (images_2.jpg) সাথে মিলিয়ে মই (ছোট → বড়)
+// ছবির সাথে মিলিয়ে মই (ছোট → বড়)
 const LADDERS = {
   2: 38,
   4: 14,
@@ -22,7 +24,7 @@ const LADDERS = {
   80: 99
 };
 
-// ছবির (images_2.jpg) সাথে মিলিয়ে সাপ (বড় মাথা → ছোট লেজ)
+// ছবির সাথে মিলিয়ে সাপ (বড় মাথা → ছোট লেজ)
 const SNAKES = {
   51: 11,
   56: 15,
@@ -92,7 +94,8 @@ function executeRoll(tableId, seat, io, isAuto = false) {
 
   clearTurnTimer(tableId);
 
-  const roll = Math.floor(Math.random() * 6) + 1;
+  // ক্রিপ্টোগ্রাফিক ফেয়ার ডাইস — সবসময় শুধু ১ থেকে ৬ এর মধ্যেই পড়বে
+  const roll = crypto.randomInt(1, 7);
   const from = game.positions[seat] || 1;
   let target = from + roll;
   let eventKind = isAuto ? 'timeout' : 'move';

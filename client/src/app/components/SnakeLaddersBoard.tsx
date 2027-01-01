@@ -3,7 +3,9 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
-// ছবির (images_2.jpg) সাথে মিলিয়ে মই (ছোট → বড়)
+const DICE_ROLL_DURATION_MS = 1500; // ১.৫ সেকেন্ড 3D ডাইস গড়ানোর সময়
+
+// ছবির সাথে মিলিয়ে মই (ছোট → বড়)
 const LADDERS = {
   2: 38,
   4: 14,
@@ -13,16 +15,16 @@ const LADDERS = {
   80: 99
 };
 
-// ছবির (images_2.jpg) সাথে মিলিয়ে সাপ (বড় মাথা → ছোট লেজ)
+// ছবির সাথে মিলিয়ে সাপ (বড় মাথা → ছোট লেজ)
 const SNAKES = {
-  51: { tail: 11, body: '#3f6212', stripe: '#bef264', head: '#4d7c0f', cobra: false },
-  56: { tail: 15, body: '#0f766e', stripe: '#99f6e4', head: '#115e59', cobra: false },
-  62: { tail: 57, body: '#1f2937', stripe: '#9ca3af', head: '#111827', cobra: false },
-  92: { tail: 53, body: '#b45309', stripe: '#fde68a', head: '#c2410c', cobra: true },
-  98: { tail: 8,  body: '#7f1d1d', stripe: '#fca5a5', head: '#991b1b', cobra: true }
+  51: { tail: 11, img: '/images/snake-green.png' },
+  56: { tail: 15, img: '/images/snake-green.png' },
+  62: { tail: 57, img: '/images/snake-dark.png' },
+  92: { tail: 53, img: '/images/snake-cobra.png' },
+  98: { tail: 8,  img: '/images/snake-cobra.png' }
 };
 
-// সিট অনুযায়ী স্থায়ী (Fixed) 3D গুটির রঙ
+// সিট অনুযায়ী স্থায়ী (Fixed) 3D গুটির রঙ — সবার স্ক্রিনে একই দেখাবে
 const FIXED_SEAT_STYLES = {
   1: {
     nameBn: 'লাল', nameEn: 'Red',
@@ -54,8 +56,6 @@ const FIXED_SEAT_STYLES = {
   }
 };
 
-const DICE_FACES = { 1: '⚀', 2: '⚁', 3: '⚂', 4: '⚃', 5: '⚄', 6: '⚅' };
-
 // ১–১০০ ঘরের (row, col) পজিশন (0..9)
 function getCellCoords(num) {
   const idx = num - 1;
@@ -71,8 +71,105 @@ function getCellCenterPct(num) {
   return { x: col * 10 + 5, y: row * 10 + 5 };
 }
 
-// ভিন্টেজ কার্ডবোর্ড নিরপেক্ষ রঙ — লাল/সবুজ/নীল/হলুদ গুটি স্পষ্ট দেখা যাবে
+// ভিন্টেজ কার্ডবোর্ড নিরপেক্ষ রঙ — গুটি ও সাপ/মই স্পষ্ট দেখা যাবে
 const VINTAGE_TILES = ['#f7efe0', '#eadbc2', '#e4d0b2', '#efe4cf'];
+
+// 3D কিউব ডাইসের প্রতিটি মুখের ফোঁটা (pips) বিন্যাস
+const PIP_POSITIONS = {
+  1: [4],
+  2: [0, 8],
+  3: [0, 4, 8],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8]
+};
+
+// যে নাম্বার পড়বে সেটি সরাসরি স্ক্রিনের দিকে দেখানোর রোটেশন
+const FACE_ROTATION = {
+  1: 'rotateX(0deg) rotateY(0deg)',
+  2: 'rotateX(0deg) rotateY(-90deg)',
+  3: 'rotateX(-90deg) rotateY(0deg)',
+  4: 'rotateX(90deg) rotateY(0deg)',
+  5: 'rotateX(0deg) rotateY(90deg)',
+  6: 'rotateX(0deg) rotateY(180deg)'
+};
+
+function DiceFace({ value, transform }) {
+  const pips = PIP_POSITIONS[value] || [];
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        transform,
+        backfaceVisibility: 'hidden',
+        background: 'linear-gradient(145deg, #fffdf9 0%, #efe2cb 100%)',
+        border: '1px solid rgba(102, 68, 35, 0.42)',
+        borderRadius: '6px',
+        boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.85), inset 0 -2px 4px rgba(80,50,20,0.16)',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(3, 1fr)',
+        gridTemplateRows: 'repeat(3, 1fr)',
+        padding: '3.5px',
+        placeItems: 'center'
+      }}
+    >
+      {Array.from({ length: 9 }).map((_, idx) => (
+        <span
+          key={idx}
+          style={{
+            width: value === 1 ? '6px' : '4.5px',
+            height: value === 1 ? '6px' : '4.5px',
+            borderRadius: '9999px',
+            backgroundColor: pips.includes(idx)
+              ? value === 1
+                ? '#dc2626'
+                : '#1f160e'
+              : 'transparent',
+            boxShadow: pips.includes(idx)
+              ? 'inset 0 1px 1px rgba(0,0,0,0.5)'
+              : 'none'
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Dice3D({ value = 1, rolling = false }) {
+  const safeVal = value >= 1 && value <= 6 ? value : 1;
+  const half = 15; // 30px কিউবের অর্ধেক
+
+  return (
+    <div
+      style={{
+        width: '30px',
+        height: '30px',
+        perspective: '220px',
+        flexShrink: 0
+      }}
+    >
+      <div
+        className={rolling ? 'sl-dice-tumble' : ''}
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          transformStyle: 'preserve-3d',
+          transition: rolling ? 'none' : 'transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)',
+          transform: rolling ? undefined : FACE_ROTATION[safeVal]
+        }}
+      >
+        <DiceFace value={1} transform={`translateZ(${half}px)`} />
+        <DiceFace value={6} transform={`rotateY(180deg) translateZ(${half}px)`} />
+        <DiceFace value={2} transform={`rotateY(90deg) translateZ(${half}px)`} />
+        <DiceFace value={5} transform={`rotateY(-90deg) translateZ(${half}px)`} />
+        <DiceFace value={3} transform={`rotateX(90deg) translateZ(${half}px)`} />
+        <DiceFace value={4} transform={`rotateX(-90deg) translateZ(${half}px)`} />
+      </div>
+    </div>
+  );
+}
 
 export default function SnakeLaddersBoard({
   game,
@@ -91,12 +188,11 @@ export default function SnakeLaddersBoard({
 }) {
   const [secondsLeft, setSecondsLeft] = useState(30);
   const [isRolling, setIsRolling] = useState(false);
-  const [displayDice, setDisplayDice] = useState(game?.lastRoll || null);
+  const [displayDice, setDisplayDice] = useState(game?.lastRoll || 1);
   const [displayPositions, setDisplayPositions] = useState(game?.positions || {});
   const [displayEvent, setDisplayEvent] = useState(game?.lastEvent || null);
   const [hasClickedRoll, setHasClickedRoll] = useState(false);
   const lastEventTsRef = useRef(game?.lastEvent?.ts || null);
-  const rollIntervalRef = useRef(null);
   const revealTimeoutRef = useRef(null);
 
   const isEn = lang === 'en';
@@ -117,12 +213,12 @@ export default function SnakeLaddersBoard({
     return () => clearInterval(id);
   }, [game?.status, game?.turnEndsAt, game?.turnIdx]);
 
-  // রোল আসলে ~৭৫০ms সাসপেন্স ডাইস অ্যানিমেশন চালিয়ে তারপর গুটি ও ইভেন্ট আপডেট করা
+  // রোল আসলে ১.৫ সেকেন্ড 3D ডাইস চারপাশ থেকে গড়িয়ে তারপর আসল নাম্বার ও গুটি দেখানো
   useEffect(() => {
     const ev = game?.lastEvent;
     if (!ev || !ev.ts) {
       setDisplayPositions(game?.positions || {});
-      setDisplayDice(game?.lastRoll || null);
+      setDisplayDice(game?.lastRoll || 1);
       setDisplayEvent(null);
       setHasClickedRoll(false);
       return;
@@ -131,25 +227,19 @@ export default function SnakeLaddersBoard({
     if (ev.ts === lastEventTsRef.current) return;
     lastEventTsRef.current = ev.ts;
 
-    if (rollIntervalRef.current) clearInterval(rollIntervalRef.current);
     if (revealTimeoutRef.current) clearTimeout(revealTimeoutRef.current);
 
     setIsRolling(true);
     setHasClickedRoll(false);
-    rollIntervalRef.current = setInterval(() => {
-      setDisplayDice(Math.floor(Math.random() * 6) + 1);
-    }, 85);
 
     revealTimeoutRef.current = setTimeout(() => {
-      if (rollIntervalRef.current) clearInterval(rollIntervalRef.current);
       setDisplayDice(ev.roll);
       setDisplayPositions(game?.positions || {});
       setDisplayEvent(ev);
       setIsRolling(false);
-    }, 750);
+    }, DICE_ROLL_DURATION_MS);
 
     return () => {
-      if (rollIntervalRef.current) clearInterval(rollIntervalRef.current);
       if (revealTimeoutRef.current) clearTimeout(revealTimeoutRef.current);
     };
   }, [game?.lastEvent?.ts]);
@@ -158,7 +248,7 @@ export default function SnakeLaddersBoard({
   useEffect(() => {
     if (game?.status === 'lobby' || (game?.status === 'playing' && !game?.lastEvent)) {
       setDisplayPositions(game?.positions || {});
-      setDisplayDice(null);
+      setDisplayDice(1);
       setDisplayEvent(null);
       setIsRolling(false);
       setHasClickedRoll(false);
@@ -236,6 +326,19 @@ export default function SnakeLaddersBoard({
 
   return (
     <div className={`absolute inset-0 z-30 flex flex-col ${t.shellBg}`}>
+      <style jsx global>{`
+        @keyframes slDiceTumble {
+          0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1); }
+          20%  { transform: rotateX(210deg) rotateY(150deg) rotateZ(60deg) scale(1.12); }
+          45%  { transform: rotateX(480deg) rotateY(330deg) rotateZ(150deg) scale(1.06); }
+          70%  { transform: rotateX(780deg) rotateY(540deg) rotateZ(240deg) scale(1.12); }
+          100% { transform: rotateX(1080deg) rotateY(720deg) rotateZ(360deg) scale(1); }
+        }
+        .sl-dice-tumble {
+          animation: slDiceTumble 1.5s cubic-bezier(0.28, 0.08, 0.22, 1) forwards;
+        }
+      `}</style>
+
       {/* টপ বার */}
       <div className={`flex items-center justify-between border-b px-3.5 py-2.5 ${t.headerBg}`}>
         <div className="flex items-center gap-2 min-w-0">
@@ -353,114 +456,73 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* হাই-ডিটেইল SVG ওভারলে: কাঠের মই ও কোবরা সাপ */}
-          <svg
-            viewBox="0 0 100 100"
-            className="pointer-events-none absolute inset-0 z-10 h-full w-full"
-            preserveAspectRatio="none"
-          >
+          {/* ট্রান্সপারেন্ট PNG ওভারলে: বাঁশের মই ও কিউট ভিন্টেজ সাপ */}
+          <div className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden">
             {/* মই (Ladders) */}
             {Object.entries(LADDERS).map(([fromStr, toNum]) => {
-              const a = getCellCenterPct(Number(fromStr));
-              const b = getCellCenterPct(toNum);
+              const a = getCellCenterPct(Number(fromStr)); // নিচের ঘর
+              const b = getCellCenterPct(toNum);           // ওপরের ঘর
               const dx = b.x - a.x;
               const dy = b.y - a.y;
-              const len = Math.hypot(dx, dy) || 1;
-              const nx = (-dy / len) * 1.65;
-              const ny = (dx / len) * 1.65;
-              const steps = Math.max(4, Math.floor(len / 4.2));
+              const len = Math.hypot(dx, dy);
+              const midX = (a.x + b.x) / 2;
+              const midY = (a.y + b.y) / 2;
+              const angle = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
 
               return (
-                <g key={`lad_${fromStr}`}>
-                  {/* শ্যাডো */}
-                  <line x1={a.x + nx + 0.55} y1={a.y + ny + 0.55} x2={b.x + nx + 0.55} y2={b.y + ny + 0.55} stroke="rgba(0,0,0,0.28)" strokeWidth="1.4" strokeLinecap="round" />
-                  <line x1={a.x - nx + 0.55} y1={a.y - ny + 0.55} x2={b.x - nx + 0.55} y2={b.y - ny + 0.55} stroke="rgba(0,0,0,0.28)" strokeWidth="1.4" strokeLinecap="round" />
-
-                  {/* কাঠের ধাপ */}
-                  {Array.from({ length: steps - 1 }).map((_, i) => {
-                    const r = (i + 1) / steps;
-                    const sx = a.x + dx * r;
-                    const sy = a.y + dy * r;
-                    return (
-                      <g key={i}>
-                        <line x1={sx + nx} y1={sy + ny + 0.35} x2={sx - nx} y2={sy - ny + 0.35} stroke="rgba(0,0,0,0.25)" strokeWidth="0.95" />
-                        <line x1={sx + nx} y1={sy + ny} x2={sx - nx} y2={sy - ny} stroke="#9c5f2c" strokeWidth="0.9" strokeLinecap="round" />
-                        <line x1={sx + nx} y1={sy + ny - 0.15} x2={sx - nx} y2={sy - ny - 0.15} stroke="#d49a63" strokeWidth="0.3" />
-                      </g>
-                    );
-                  })}
-
-                  {/* দুই পাশের বাঁশ/কাঠ */}
-                  <line x1={a.x + nx} y1={a.y + ny} x2={b.x + nx} y2={b.y + ny} stroke="#5c3314" strokeWidth="1.3" strokeLinecap="round" />
-                  <line x1={a.x - nx} y1={a.y - ny} x2={b.x - nx} y2={b.y - ny} stroke="#5c3314" strokeWidth="1.3" strokeLinecap="round" />
-                  <line x1={a.x + nx - 0.18} y1={a.y + ny - 0.18} x2={b.x + nx - 0.18} y2={b.y + ny - 0.18} stroke="#b8763e" strokeWidth="0.4" strokeLinecap="round" />
-                  <line x1={a.x - nx - 0.18} y1={a.y - ny - 0.18} x2={b.x - nx - 0.18} y2={b.y - ny - 0.18} stroke="#b8763e" strokeWidth="0.4" strokeLinecap="round" />
-                </g>
+                <img
+                  key={`lad_${fromStr}`}
+                  src="/images/ladder.png"
+                  alt=""
+                  draggable={false}
+                  style={{
+                    position: 'absolute',
+                    left: `${midX}%`,
+                    top: `${midY}%`,
+                    height: `${len + 4}%`,
+                    width: '8.5%',
+                    objectFit: 'fill',
+                    transform: `translate(-50%, -50%) rotate(${angle}deg)`,
+                    filter: 'drop-shadow(1px 2px 2px rgba(0,0,0,0.35))',
+                    opacity: 0.95
+                  }}
+                />
               );
             })}
 
             {/* সাপ (Snakes) */}
             {Object.entries(SNAKES).map(([headStr, cfg]) => {
-              const h = getCellCenterPct(Number(headStr));
-              const tl = getCellCenterPct(cfg.tail);
+              const h = getCellCenterPct(Number(headStr)); // মাথা (ওপরে)
+              const tl = getCellCenterPct(cfg.tail);       // লেজ (নিচে)
               const dx = tl.x - h.x;
               const dy = tl.y - h.y;
-              const len = Math.hypot(dx, dy) || 1;
-              const nx = -dy / len;
-              const ny = dx / len;
-              const amp = Math.min(8, Math.max(4, len * 0.12));
-
-              const p1x = h.x + dx * 0.25 + nx * amp;
-              const p1y = h.y + dy * 0.25 + ny * amp;
-              const p2x = h.x + dx * 0.55 - nx * amp * 0.85;
-              const p2y = h.y + dy * 0.55 - ny * amp * 0.85;
-              const p3x = h.x + dx * 0.8 + nx * amp * 0.5;
-              const p3y = h.y + dy * 0.8 + ny * amp * 0.5;
-
-              const d = `M ${h.x} ${h.y} C ${p1x} ${p1y}, ${p2x} ${p2y}, ${p3x} ${p3y} S ${tl.x - nx * 1.5} ${tl.y - ny * 1.5}, ${tl.x} ${tl.y}`;
+              const len = Math.hypot(dx, dy);
+              const midX = (h.x + tl.x) / 2;
+              const midY = (h.y + tl.y) / 2;
+              const angle = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
+              const isCompact = len < 22;
 
               return (
-                <g key={`snk_${headStr}`}>
-                  {/* ড্রপ শ্যাডো */}
-                  <path d={d} fill="none" stroke="rgba(0,0,0,0.3)" strokeWidth="3.3" strokeLinecap="round" transform="translate(0.6, 0.7)" />
-                  {/* বাইরের বর্ডার */}
-                  <path d={d} fill="none" stroke="#1b140d" strokeWidth="3.0" strokeLinecap="round" />
-                  {/* শরীরের মূল রঙ */}
-                  <path d={d} fill="none" stroke={cfg.body} strokeWidth="2.2" strokeLinecap="round" />
-                  {/* পিঠের ডোরা/আঁশ */}
-                  <path d={d} fill="none" stroke={cfg.stripe} strokeWidth="0.95" strokeLinecap="round" strokeDasharray="1.8 2.1" />
-
-                  {/* কোবরা ফণা (বড় সাপ ৯৮ ও ৯২-এর জন্য) */}
-                  {cfg.cobra && (
-                    <ellipse
-                      cx={h.x}
-                      cy={h.y + 0.5}
-                      rx="3.4"
-                      ry="2.6"
-                      fill={cfg.head}
-                      stroke="#1b140d"
-                      strokeWidth="0.45"
-                    />
-                  )}
-
-                  {/* মাথা */}
-                  <circle cx={h.x} cy={h.y} r="2.1" fill={cfg.head} stroke="#1b140d" strokeWidth="0.45" />
-                  {/* চেরা জিহ্বা */}
-                  <path
-                    d={`M ${h.x} ${h.y - 1.9} L ${h.x} ${h.y - 3.3} M ${h.x} ${h.y - 3.3} L ${h.x - 0.7} ${h.y - 4.0} M ${h.x} ${h.y - 3.3} L ${h.x + 0.7} ${h.y - 4.0}`}
-                    stroke="#ef4444"
-                    strokeWidth="0.42"
-                    strokeLinecap="round"
-                  />
-                  {/* চোখ */}
-                  <circle cx={h.x - 0.75} cy={h.y - 0.4} r="0.55" fill="#fef08a" stroke="#111" strokeWidth="0.18" />
-                  <circle cx={h.x + 0.75} cy={h.y - 0.4} r="0.55" fill="#fef08a" stroke="#111" strokeWidth="0.18" />
-                  <circle cx={h.x - 0.75} cy={h.y - 0.4} r="0.22" fill="#111" />
-                  <circle cx={h.x + 0.75} cy={h.y - 0.4} r="0.22" fill="#111" />
-                </g>
+                <img
+                  key={`snk_${headStr}`}
+                  src={cfg.img}
+                  alt=""
+                  draggable={false}
+                  style={{
+                    position: 'absolute',
+                    left: `${midX}%`,
+                    top: `${midY}%`,
+                    height: `${len + 6}%`,
+                    width: isCompact ? '18%' : len > 60 ? '24%' : '22%',
+                    objectFit: 'contain',
+                    transform: `translate(-50%, -50%) rotate(${angle}deg)`,
+                    filter: 'drop-shadow(1px 2px 3px rgba(0,0,0,0.38))',
+                    opacity: 0.97
+                  }}
+                />
               );
             })}
-          </svg>
+          </div>
 
           {/* লবি ওভারলে */}
           {game?.status === 'lobby' && (
@@ -545,7 +607,7 @@ export default function SnakeLaddersBoard({
         </div>
       </div>
 
-      {/* নিচের কন্ট্রোল বার */}
+      {/* নিচের কন্ট্রোল বার: + (চা/টা), 3D ডাইস/রোল বাটন, চ্যাট আইকন */}
       <div className={`flex items-center justify-between gap-2 border-t px-3 py-2.5 ${t.footerBg}`}>
         <button
           type="button"
@@ -560,19 +622,13 @@ export default function SnakeLaddersBoard({
           type="button"
           disabled={!isMyTurn}
           onClick={handleRollClick}
-          className={`flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold transition active:scale-[0.98] ${
+          className={`flex h-12 flex-1 items-center justify-center gap-3.5 rounded-full px-4 text-sm font-bold transition active:scale-[0.98] ${
             isMyTurn
               ? 'bg-[#d98b3c] text-[#110d0a] shadow-[0_4px_18px_rgba(217,139,60,0.4)] hover:bg-[#e59a4d]'
-              : `${t.inputBg} ${t.muted} opacity-80 cursor-not-allowed`
+              : `${t.inputBg} ${t.muted} opacity-85 cursor-not-allowed`
           }`}
         >
-          <span
-            className={`inline-block text-2xl leading-none transition-transform ${
-              isRolling ? 'animate-spin scale-110' : ''
-            }`}
-          >
-            {displayDice ? DICE_FACES[displayDice] : '🎲'}
-          </span>
+          <Dice3D value={displayDice} rolling={isRolling} />
           <span>
             {isRolling
               ? isEn ? 'Rolling...' : 'ডাইস ঘুরছে...'
