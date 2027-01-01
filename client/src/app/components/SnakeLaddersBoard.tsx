@@ -16,11 +16,11 @@ const LADDERS = {
 };
 
 const SNAKES = {
-  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 16.5, pad: 10, dyOff: -2 },
-  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 16.5, pad: 11, dyOff: -2.5 },
-  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 13.5, pad: 6,  dyOff: -1 },
-  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 14.5, pad: 10, dyOff: -2 },
-  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 16.5, pad: 14, dyOff: -3.5 }
+  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 16.5, pad: 10, dxOff: 0,  dyOff: -2 },
+  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 16.5, pad: 11, dxOff: 0,  dyOff: -2.5 },
+  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 13.5, pad: 6,  dxOff: 0,  dyOff: -1 },
+  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 14.5, pad: 10, dxOff: 0,  dyOff: -2 },
+  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 16.0, pad: 14, dxOff: -3, dyOff: -2 }
 };
 
 const FIXED_SEAT_STYLES = {
@@ -395,29 +395,36 @@ export default function SnakeLaddersBoard({
   const eventBanner = (() => {
     const ev = displayEvent;
     if (!ev) return null;
+    const isMe = ev.seat === mySeat;
     const who = seatLabel(ev.seat);
+
     if (ev.kind === 'ladder') {
-      return isEn
-        ? `🪜 ${who} climbed ${ev.mid} → ${ev.to}!`
+      if (isEn) return `🪜 ${who} climbed ${ev.mid} → ${ev.to}!`;
+      return isMe
+        ? `🪜 তুমি মই বেয়ে ${ev.mid} থেকে ${ev.to}-এ উঠলে!`
         : `🪜 ${who} মই বেয়ে ${ev.mid} থেকে ${ev.to}-এ উঠলেন!`;
     }
     if (ev.kind === 'snake') {
-      return isEn
-        ? `🐍 ${who} bit by snake ${ev.mid} → ${ev.to}!`
+      if (isEn) return `🐍 ${who} bit by snake ${ev.mid} → ${ev.to}!`;
+      return isMe
+        ? `🐍 তোমাকে সাপে কাটল! ${ev.mid} থেকে ${ev.to}-এ নামলে!`
         : `🐍 ${who}-কে সাপে কাটল! ${ev.mid} থেকে ${ev.to}-এ নামলেন!`;
     }
     if (ev.kind === 'overshoot') {
-      return isEn
-        ? `${who} rolled ${ev.roll} (needs exact 100)`
+      if (isEn) return `${who} rolled ${ev.roll} (needs exact 100)`;
+      return isMe
+        ? `তুমি ${ev.roll} পেলে (ঠিক ১০০ লাগবে)`
         : `${who} ${ev.roll} পেলেন (ঠিক ১০০ লাগবে)`;
     }
     if (ev.kind === 'timeout') {
-      return isEn
-        ? `⏱ Auto-roll: ${who} rolled ${ev.roll}`
+      if (isEn) return `⏱ Auto-roll: ${who} rolled ${ev.roll}`;
+      return isMe
+        ? `⏱ অটো-চাল: তুমি ${ev.roll} পেলে`
         : `⏱ অটো-চাল: ${who} ${ev.roll} পেলেন`;
     }
-    return isEn
-      ? `${who} rolled ${ev.roll} → ${ev.to}`
+    if (isEn) return `${who} rolled ${ev.roll} → ${ev.to}`;
+    return isMe
+      ? `তুমি ${ev.roll} পেয়ে ${ev.to}-এ গেলে`
       : `${who} ${ev.roll} পেয়ে ${ev.to}-এ গেলেন`;
   })();
 
@@ -463,11 +470,23 @@ export default function SnakeLaddersBoard({
           <button
             type="button"
             onClick={() => setSoundMuted((m) => !m)}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border border-current/15 text-xs transition hover:bg-black/15 active:scale-95 ${t.muted}`}
+            className={`flex h-8 w-8 items-center justify-center rounded-full border border-current/15 transition hover:bg-black/15 active:scale-95 ${t.muted}`}
             title={soundMuted ? (isEn ? 'Unmute Sound' : 'সাউন্ড চালু করুন') : (isEn ? 'Mute Sound' : 'সাউন্ড বন্ধ করুন')}
-          >
-            {soundMuted ? '🔇' : '🔊'}
-          </button>
+            >
+            {soundMuted ? (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+                </svg>
+            ) : (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+            )}
+            </button>
           <button
             type="button"
             onClick={handleCloseClick}
@@ -563,7 +582,7 @@ export default function SnakeLaddersBoard({
                 const dx = tl.x - h.x;
                 const dy = tl.y - h.y;
                 const len = Math.hypot(dx, dy);
-                const midX = (h.x + tl.x) / 2;
+                const midX = (h.x + tl.x) / 2 + (cfg.dxOff || 0);
                 const midY = (h.y + tl.y) / 2 + (cfg.dyOff || 0);
                 const angle = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
 
@@ -784,13 +803,17 @@ export default function SnakeLaddersBoard({
 
       {/* নিচের কন্ট্রোল বার */}
       <div className={`flex items-center justify-between gap-2 border-t px-3 py-2.5 ${t.footerBg}`}>
+        {/* একদম মাঝখানে থাকা SVG প্লাস বাটন */}
         <button
-          type="button"
-          onClick={onOpenTeaDrawer}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 text-lg font-bold transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
-          title={isEn ? 'Tea & Snacks' : 'চা ও টা'}
+        type="button"
+        onClick={onOpenTeaDrawer}
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+        title={isEn ? 'Tea & Snacks' : 'চা ও টা'}
         >
-          +
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
         </button>
 
         <button
@@ -818,19 +841,19 @@ export default function SnakeLaddersBoard({
         </button>
 
         <button
-          type="button"
-          onClick={onOpenChat}
-          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
-          title={isEn ? 'Chat' : 'চ্যাট'}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
-          {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[9.5px] font-bold text-white">
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
-          )}
+            type="button"
+            onClick={onOpenChat}
+            className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+            title={isEn ? 'Chat' : 'চ্যাট'}
+            >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-[#e5a663] px-1 text-[9.5px] font-bold text-[#110d0a] animate-pulse shadow-sm">
+                {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+            )}
         </button>
       </div>
     </div>
