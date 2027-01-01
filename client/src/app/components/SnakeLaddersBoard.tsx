@@ -15,12 +15,13 @@ const LADDERS = {
   80: 99
 };
 
+// সাপগুলো স্বাভাবিক অনুপাতে মোটা ও মাথা-লেজ সঠিক ঘরে রাখার জন্য অ্যাডজাস্টেড
 const SNAKES = {
-  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 16.5, pad: 10, dxOff: 0,  dyOff: -2 },
-  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 16.5, pad: 11, dxOff: 0,  dyOff: -2.5 },
-  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 13.5, pad: 6,  dxOff: 0,  dyOff: -1 },
-  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 14.5, pad: 10, dxOff: 0,  dyOff: -2 },
-  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 16.0, pad: 14, dxOff: -3, dyOff: -2 }
+  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 21,   pad: 10, dxOff: 0,  dyOff: -2 },
+  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 21,   pad: 11, dxOff: 0,  dyOff: -2.5 },
+  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 16,   pad: 6,  dxOff: 0,  dyOff: -1 },
+  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 19,   pad: 10, dxOff: 0,  dyOff: -2 },
+  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 22.5, pad: 14, dxOff: -3, dyOff: -2 }
 };
 
 const FIXED_SEAT_STYLES = {
@@ -472,21 +473,21 @@ export default function SnakeLaddersBoard({
             onClick={() => setSoundMuted((m) => !m)}
             className={`flex h-8 w-8 items-center justify-center rounded-full border border-current/15 transition hover:bg-black/15 active:scale-95 ${t.muted}`}
             title={soundMuted ? (isEn ? 'Unmute Sound' : 'সাউন্ড চালু করুন') : (isEn ? 'Mute Sound' : 'সাউন্ড বন্ধ করুন')}
-            >
+          >
             {soundMuted ? (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
                 <line x1="23" y1="9" x2="17" y2="15" />
                 <line x1="17" y1="9" x2="23" y2="15" />
-                </svg>
+              </svg>
             ) : (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
                 <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
                 <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                </svg>
+              </svg>
             )}
-            </button>
+          </button>
           <button
             type="button"
             onClick={handleCloseClick}
@@ -543,7 +544,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও কিউট সাপ — objectFit: 'fill' দিয়ে মাথা-লেজ সঠিক ঘরে বসানো */}
+          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও কিউট সাপ */}
           <div className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden">
             {Object.entries(LADDERS).map(([fromStr, toNum]) => {
               const a = getCellCenterPct(Number(fromStr));
@@ -577,38 +578,38 @@ export default function SnakeLaddersBoard({
             })}
 
             {Object.entries(SNAKES).map(([headStr, cfg]) => {
-                const h = getCellCenterPct(Number(headStr));
-                const tl = getCellCenterPct(cfg.tail);
-                const dx = tl.x - h.x;
-                const dy = tl.y - h.y;
-                const len = Math.hypot(dx, dy);
-                const midX = (h.x + tl.x) / 2 + (cfg.dxOff || 0);
-                const midY = (h.y + tl.y) / 2 + (cfg.dyOff || 0);
-                const angle = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
+              const h = getCellCenterPct(Number(headStr));
+              const tl = getCellCenterPct(cfg.tail);
+              const dx = tl.x - h.x;
+              const dy = tl.y - h.y;
+              const len = Math.hypot(dx, dy);
+              const midX = (h.x + tl.x) / 2 + (cfg.dxOff || 0);
+              const midY = (h.y + tl.y) / 2 + (cfg.dyOff || 0);
+              const angle = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
 
-                return (
-                    <img
-                    key={`snk_${headStr}`}
-                    src={cfg.img}
-                    alt=""
-                    draggable={false}
-                    style={{
-                        position: 'absolute',
-                        left: `${midX}%`,
-                        top: `${midY}%`,
-                        height: `${len + (cfg.pad || 8)}%`,
-                        width: `${cfg.wPct}%`,
-                        objectFit: 'fill',
-                        transform: `translate(-50%, -50%) rotate(${angle}deg)${cfg.flip ? ' scaleX(-1)' : ''}`,
-                        filter: 'drop-shadow(1px 2px 3px rgba(0,0,0,0.35))',
-                        opacity: 0.95
-                    }}
-                    />
-                );
-                })}
+              return (
+                <img
+                  key={`snk_${headStr}`}
+                  src={cfg.img}
+                  alt=""
+                  draggable={false}
+                  style={{
+                    position: 'absolute',
+                    left: `${midX}%`,
+                    top: `${midY}%`,
+                    height: `${len + (cfg.pad || 8)}%`,
+                    width: `${cfg.wPct}%`,
+                    objectFit: 'fill',
+                    transform: `translate(-50%, -50%) rotate(${angle}deg)${cfg.flip ? ' scaleX(-1)' : ''}`,
+                    filter: 'drop-shadow(1px 2px 3px rgba(0,0,0,0.35))',
+                    opacity: 0.95
+                  }}
+                />
+              );
+            })}
           </div>
 
-          {/* লেয়ার ৩: ঘরের সংখ্যা সবার ওপরে — কোনো সাদা বক্স নেই, ক্লিন হালকা আউটলাইন */}
+          {/* লেয়ার ৩: কাঠের ওপর খোদাই করা (Engraved) স্টাইলের নাম্বার */}
           <div className="pointer-events-none absolute inset-0 z-20 grid h-full w-full grid-cols-10 grid-rows-10">
             {gridCells.map((num) => {
               const isFinish = num === 100;
@@ -616,10 +617,12 @@ export default function SnakeLaddersBoard({
                 <div key={`num_${num}`} className="relative p-[2px]">
                   <span
                     className={`inline-block text-[8.5px] sm:text-[9px] font-extrabold leading-none ${
-                      isFinish ? 'text-[#451a03]' : 'text-[#2b1b0e]'
+                      isFinish ? 'text-[#451a03]' : 'text-[#3d2511]'
                     }`}
                     style={{
-                        textShadow: '0 1px 3px rgba(255, 250, 240, 0.9), 0 0 2px rgba(255, 250, 240, 0.7)'
+                      textShadow: isFinish
+                        ? '0 1px 0 rgba(255,235,175,0.65), 0 -0.5px 1px rgba(60,25,0,0.45)'
+                        : '0 1px 0 rgba(255,248,235,0.55), 0 -0.5px 1px rgba(45,28,12,0.45)'
                     }}
                   >
                     {isFinish ? '★100' : num}
@@ -803,17 +806,16 @@ export default function SnakeLaddersBoard({
 
       {/* নিচের কন্ট্রোল বার */}
       <div className={`flex items-center justify-between gap-2 border-t px-3 py-2.5 ${t.footerBg}`}>
-        {/* একদম মাঝখানে থাকা SVG প্লাস বাটন */}
         <button
-        type="button"
-        onClick={onOpenTeaDrawer}
-        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
-        title={isEn ? 'Tea & Snacks' : 'চা ও টা'}
+          type="button"
+          onClick={onOpenTeaDrawer}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+          title={isEn ? 'Tea & Snacks' : 'চা ও টা'}
         >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
+          </svg>
         </button>
 
         <button
@@ -841,19 +843,19 @@ export default function SnakeLaddersBoard({
         </button>
 
         <button
-            type="button"
-            onClick={onOpenChat}
-            className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
-            title={isEn ? 'Chat' : 'চ্যাট'}
-            >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
-            {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-[#e5a663] px-1 text-[9.5px] font-bold text-[#110d0a] animate-pulse shadow-sm">
-                {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-            )}
+          type="button"
+          onClick={onOpenChat}
+          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+          title={isEn ? 'Chat' : 'চ্যাট'}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          {unreadCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-[#e5a663] px-1 text-[9.5px] font-bold text-[#110d0a] animate-pulse shadow-sm">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
         </button>
       </div>
     </div>

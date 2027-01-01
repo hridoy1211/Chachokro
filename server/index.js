@@ -596,6 +596,11 @@ io.on('connection', (socket) => {
         tableId: currentTableId,
         history: memberHistory
       });
+
+      // ⬇️ এই ২টি লাইন শুধু এখানে বসাও
+      const activeGame = getGameForTable(currentTableId);
+      if (activeGame) socket.emit('game_updated', activeGame);
+
       socket.to(currentTableId).emit('members_updated', { members: payload });
       io.to(currentTableId).emit('network_status', { seat: member.seat, unstable: false });
       return;
