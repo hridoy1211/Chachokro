@@ -16,11 +16,11 @@ const LADDERS = {
 };
 
 const SNAKES = {
-  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 16.5 },
-  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 16.5 },
-  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 13.5 },
-  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 14.5 },
-  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 16.5 }
+  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 16.5, pad: 10, dyOff: -2 },
+  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 16.5, pad: 11, dyOff: -2.5 },
+  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 13.5, pad: 6,  dyOff: -1 },
+  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 14.5, pad: 10, dyOff: -2 },
+  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 16.5, pad: 14, dyOff: -3.5 }
 };
 
 const FIXED_SEAT_STYLES = {
@@ -558,35 +558,35 @@ export default function SnakeLaddersBoard({
             })}
 
             {Object.entries(SNAKES).map(([headStr, cfg]) => {
-              const h = getCellCenterPct(Number(headStr));
-              const tl = getCellCenterPct(cfg.tail);
-              const dx = tl.x - h.x;
-              const dy = tl.y - h.y;
-              const len = Math.hypot(dx, dy);
-              const midX = (h.x + tl.x) / 2;
-              const midY = (h.y + tl.y) / 2;
-              const angle = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
+                const h = getCellCenterPct(Number(headStr));
+                const tl = getCellCenterPct(cfg.tail);
+                const dx = tl.x - h.x;
+                const dy = tl.y - h.y;
+                const len = Math.hypot(dx, dy);
+                const midX = (h.x + tl.x) / 2;
+                const midY = (h.y + tl.y) / 2 + (cfg.dyOff || 0);
+                const angle = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
 
-              return (
-                <img
-                  key={`snk_${headStr}`}
-                  src={cfg.img}
-                  alt=""
-                  draggable={false}
-                  style={{
-                    position: 'absolute',
-                    left: `${midX}%`,
-                    top: `${midY}%`,
-                    height: `${len + 4}%`,
-                    width: `${cfg.wPct}%`,
-                    objectFit: 'fill',
-                    transform: `translate(-50%, -50%) rotate(${angle}deg)${cfg.flip ? ' scaleX(-1)' : ''}`,
-                    filter: 'drop-shadow(1px 2px 3px rgba(0,0,0,0.35))',
-                    opacity: 0.95
-                  }}
-                />
-              );
-            })}
+                return (
+                    <img
+                    key={`snk_${headStr}`}
+                    src={cfg.img}
+                    alt=""
+                    draggable={false}
+                    style={{
+                        position: 'absolute',
+                        left: `${midX}%`,
+                        top: `${midY}%`,
+                        height: `${len + (cfg.pad || 8)}%`,
+                        width: `${cfg.wPct}%`,
+                        objectFit: 'fill',
+                        transform: `translate(-50%, -50%) rotate(${angle}deg)${cfg.flip ? ' scaleX(-1)' : ''}`,
+                        filter: 'drop-shadow(1px 2px 3px rgba(0,0,0,0.35))',
+                        opacity: 0.95
+                    }}
+                    />
+                );
+                })}
           </div>
 
           {/* লেয়ার ৩: ঘরের সংখ্যা সবার ওপরে — কোনো সাদা বক্স নেই, ক্লিন হালকা আউটলাইন */}
@@ -600,8 +600,7 @@ export default function SnakeLaddersBoard({
                       isFinish ? 'text-[#451a03]' : 'text-[#2b1b0e]'
                     }`}
                     style={{
-                      textShadow:
-                        '-0.8px -0.8px 0 rgba(255,250,240,0.92), 0.8px -0.8px 0 rgba(255,250,240,0.92), -0.8px 0.8px 0 rgba(255,250,240,0.92), 0.8px 0.8px 0 rgba(255,250,240,0.92), 0 0 2.5px rgba(255,250,240,0.95)'
+                        textShadow: '0 1px 3px rgba(255, 250, 240, 0.9), 0 0 2px rgba(255, 250, 240, 0.7)'
                     }}
                   >
                     {isFinish ? '★100' : num}
