@@ -8,7 +8,8 @@ const {
   MORNING_TOPICS,
   AFTERNOON_TOPICS,
   NIGHT_TOPICS,
-  POLL_TOPICS
+  FUNNY_POLLS,
+  CASUAL_POLLS
 } = require('./topics');
 
 const app = express();
@@ -49,9 +50,12 @@ function isValidEmoji(str) {
 const tables = new Map();
 const tableMessages = new Map();
 const tableTopicDecks = new Map();
-const tablePollDecks = new Map();
+const tableTopicHistory = new Map();
+const tableFunnyPollDecks = new Map();
+const tableCasualPollDecks = new Map();
+const tablePollHistory = new Map();
+const tablePollTurn = new Map();
 const offlineTimers = new Map();
-
 let tableCounter = 1;
 let guestCounter = 1;
 let msgSeq = 1;
@@ -239,22 +243,61 @@ function shuffleArray(arr) {
   return copy;
 }
 
+const TOPIC_HISTORY_GAP = 15;
+const POLL_HISTORY_GAP = 18;
+
+function refillDeck(pool, recentList) {
+  const recentSet = new Set(recentList);
+  const fresh = pool.filter((item) => {
+    const key = typeof item === 'string' ? item : item.question;
+    return !recentSet.has(key);
+  });
+  return shuffleArray(fresh.length > 0 ? fresh : pool);
+}
+
 function getNextTopicForTable(tableId) {
-  if (!tableTopicDecks.has(tableId)) {
-    tableTopicDecks.set(tableId, shuffleArray([...ANYTIME_TOPICS, ...getTimeBasedTopics()]));
+  const fullPool = [...ANYTIME_TOPICS, ...getTimeBasedTopics()];
+  if (!tableTopicHistory.has(tableId)) tableTopicHistory.set(tableId, []);
+  const history = tableTopicHistory.get(tableId);
+
+  let deck = tableTopicDecks.get(tableId);
+  if (!deck || deck.length === 0) {
+    deck = refillDeck(fullPool, history);
+    tableTopicDecks.set(tableId, deck);
   }
-  const deck = tableTopicDecks.get(tableId);
-  if (deck.length === 0) return null;
-  return deck.pop();
+
+  const nextTopic = deck.pop();
+  if (nextTopic) {
+    history.push(nextTopic);
+    if (history.length > TOPIC_HISTORY_GAP) history.shift();
+  }
+  return nextTopic;
 }
 
 function getNextPollForTable(tableId) {
-  if (!tablePollDecks.has(tableId)) {
-    tablePollDecks.set(tableId, shuffleArray(POLL_TOPICS));
+  if (!tablePollHistory.has(tableId)) tablePollHistory.set(tableId, []);
+  const history = tablePollHistory.get(tableId);
+
+  const turn = tablePollTurn.get(tableId) || 0;
+  tablePollTurn.set(tableId, turn + 1);
+
+  // প্রতি ৩টা পোলের সাইকেলে: ০ ও ১ নম্বর = FUNNY_POLLS, ২ নম্বর = CASUAL_POLLS
+  const isFunnyTurn = turn % 3 < 2;
+  const deckMap = isFunnyTurn ? tableFunnyPollDecks : tableCasualPollDecks;
+  const sourcePool = isFunnyTurn ? FUNNY_POLLS : CASUAL_POLLS;
+
+  let deck = deckMap.get(tableId);
+  if (!deck || deck.length === 0) {
+    deck = refillDeck(sourcePool, history);
+    deckMap.set(tableId, deck);
   }
-  const deck = tablePollDecks.get(tableId);
-  if (deck.length === 0) return null;
-  return deck.pop();
+
+  const nextPoll = deck.pop();
+  if (nextPoll) {
+    history.push(nextPoll.question);
+    if (history.length > POLL_HISTORY_GAP) history.shift();
+  }
+  return nextPoll;
 }
 
 function getUniqueOnlineCount() {
@@ -306,7 +349,11 @@ function clearOfflineTimer(tableId, seat) {
 
 function clearTableDecks(tableId) {
   tableTopicDecks.delete(tableId);
-  tablePollDecks.delete(tableId);
+  tableTopicHistory.delete(tableId);
+  tableFunnyPollDecks.delete(tableId);
+  tableCasualPollDecks.delete(tableId);
+  tablePollHistory.delete(tableId);
+  tablePollTurn.delete(tableId);
   tableMessages.delete(tableId);
 }
 
