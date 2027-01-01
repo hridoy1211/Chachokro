@@ -122,6 +122,11 @@ const UI_TEXT = {
     reply: 'রিপ্লাই',
     copyBtn: 'কপি',
     copiedToast: 'মেসেজ কপি হয়েছে',
+    editBtn: 'এডিট',
+    editingLabel: 'মেসেজ এডিট করা হচ্ছে',
+    editedLabel: 'এডিটেড',
+    unsendBtn: 'আনসেন্ড',
+    unsentReply: 'মেসেজটি আনসেন্ড করা হয়েছে',
     typing: (list) => `${list} লিখছেন...`,
     unstable: (list) => `${list}-এর নেটওয়ার্কে সমস্যা হচ্ছে...`,
     greetings: ['হাই সবাই! কী নিয়ে আড্ডা চলছে?', 'আসসালামু আলাইকুম! আমিও বসলাম'],
@@ -233,6 +238,11 @@ const UI_TEXT = {
     reply: 'Reply',
     copyBtn: 'Copy',
     copiedToast: 'Message copied',
+    editBtn: 'Edit',
+    editingLabel: 'Editing message',
+    editedLabel: 'Edited',
+    unsendBtn: 'Unsend',
+    unsentReply: 'Message unsent',
     typing: (list) => `${list} typing...`,
     unstable: (list) => `${list} has unstable network...`,
     greetings: ['Hi everyone! What is the topic?', 'Assalamu Alaikum! Just joined'],
@@ -660,6 +670,22 @@ const CopyIcon = ({ className = 'h-3.5 w-3.5' }) => (
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </svg>
 );
+const EditIcon = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+  </svg>
+);
+
+const TrashIcon = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polyline points="3 6 5 6 21 6" />
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+    <path d="M10 11v6" />
+    <path d="M14 11v6" />
+    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+  </svg>
+);
 
 const SendIcon = ({ className = 'h-4 w-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -809,6 +835,7 @@ export default function ChaChokroPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [inputText, setInputText] = useState('');
   const [replyTo, setReplyTo] = useState(null);
+  const [editingMsg, setEditingMsg] = useState(null);
   const [showMentionMenu, setShowMentionMenu] = useState(false);
   const [lastMentionBy, setLastMentionBy] = useState(null);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
@@ -1197,7 +1224,8 @@ export default function ChaChokroPage() {
                   ...next[idx],
                   reactions: item.reactions || next[idx].reactions || {},
                   votes: item.votes || next[idx].votes,
-                  seenBy: item.seenBy || next[idx].seenBy || []
+                  seenBy: item.seenBy || next[idx].seenBy || [],
+                  edited: Boolean(item.edited || next[idx].edited)
                 };
               }
             } else {
@@ -1307,6 +1335,36 @@ export default function ChaChokroPage() {
           showSingleNotification('চা চক্র', notifBody, isMentioned ? 'chachokro-mention' : 'chachokro-msg');
         }
       }
+    });
+    socket.on('message_edited', ({ messageId, text, edited }) => {
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.id === messageId) {
+            return { ...msg, text, edited: Boolean(edited) };
+          }
+          if (msg.type === 'chat' && msg.replyTo && msg.replyTo.id === messageId) {
+            return { ...msg, replyTo: { ...msg.replyTo, text: text.slice(0, 200) } };
+          }
+          return msg;
+        })
+      );
+    });
+
+    socket.on('message_unsent', ({ messageId }) => {
+      setMessages((prev) =>
+        prev
+          .filter((msg) => msg.id !== messageId)
+          .map((msg) => {
+            if (msg.type === 'chat' && msg.replyTo && msg.replyTo.id === messageId) {
+              return { ...msg, replyTo: { ...msg.replyTo, unsent: true } };
+            }
+            return msg;
+          })
+      );
+      setActiveMsgMenu((cur) => (cur === messageId ? null : cur));
+      setEmojiPickerMsgId((cur) => (cur === messageId ? null : cur));
+      setEditingMsg((cur) => (cur && cur.id === messageId ? null : cur));
+      setReplyTo((cur) => (cur && cur.id === messageId ? null : cur));
     });
 
     socket.on('reaction_updated', ({ messageId, emoji, seat }) => {
@@ -1683,6 +1741,30 @@ export default function ChaChokroPage() {
       showWarning(restrictedMsg);
       return;
     }
+    if (editingMsg) {
+      const targetId = editingMsg.id;
+      const originalText = editingMsg.text;
+      socketRef.current.emit(
+        'edit_message',
+        { messageId: targetId, text: textToSend },
+        (res) => {
+          if (res && res.ok === false) {
+            setInputText(originalText);
+            showWarning(copy.disconnectedWarn);
+          }
+        }
+      );
+      stopTyping();
+      setEditingMsg(null);
+      setInputText('');
+      setFilterWarning('');
+      setShowActionDrawer(false);
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+        textareaRef.current.focus();
+      }
+      return;
+    }
 
     const sendTableId = currentTableIdRef.current;
     const prevReply = replyTo;
@@ -1812,6 +1894,30 @@ export default function ChaChokroPage() {
       if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
       copyToastTimerRef.current = setTimeout(() => setCopyToast(''), 1800);
     } catch (e) {}
+    setActiveMsgMenu(null);
+    setMsgMoreMenuId(null);
+    setEmojiPickerMsgId(null);
+  };
+
+  const handleStartEdit = (msg) => {
+    setReplyTo(null);
+    setEditingMsg(msg);
+    setInputText(msg.text);
+    setActiveMsgMenu(null);
+    setMsgMoreMenuId(null);
+    setEmojiPickerMsgId(null);
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.style.height = 'auto';
+        textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 100)}px`;
+      }
+    }, 30);
+  };
+
+  const handleUnsendMessage = (messageId) => {
+    if (!socketRef.current) return;
+    socketRef.current.emit('unsend_message', { messageId });
     setActiveMsgMenu(null);
     setMsgMoreMenuId(null);
     setEmojiPickerMsgId(null);
@@ -2347,7 +2453,7 @@ export default function ChaChokroPage() {
         }
       `}</style>
 
-      <div className={`flex h-full w-full flex-col overflow-hidden md:max-w-[440px] md:rounded-[26px] md:border md:border-current/10 md:shadow-2xl ${t.shellBg}`}>
+      <div className={`relative flex h-full w-full flex-col overflow-hidden md:max-w-[440px] md:rounded-[26px] md:border md:border-current/10 md:shadow-2xl ${t.shellBg}`}>
         {/* টপ হেডার */}
         <header className={`relative z-30 flex items-center justify-between border-b px-3.5 py-2.5 ${t.headerBg}`}>
           <div className="flex items-center gap-2.5">
@@ -2805,81 +2911,6 @@ export default function ChaChokroPage() {
                   </div>
                 )}
 
-                {isMenuOpen && (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className={`relative mb-1.5 flex flex-col gap-1.5 ${isMe ? 'items-end self-end' : 'items-start self-start'}`}
-                  >
-                    <div
-                      style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
-                      className={`flex items-center gap-0.5 rounded-full border px-2 py-1 shadow-lg ${t.menuBg}`}
-                    >
-                      {REACTION_EMOJIS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          onClick={() => handleReaction(msg.id, emoji)}
-                          className="rounded-full p-1 text-sm transition hover:scale-125 hover:bg-[#d98b3c]/15"
-                        >
-                          {emoji}
-                        </button>
-                      ))}
-                      <button
-                        onClick={() => {
-                          setEmojiPickerMsgId(msg.id);
-                          setActiveMsgMenu(null);
-                          setMsgMoreMenuId(null);
-                        }}
-                        className={`flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-[#d98b3c]/15 ${t.muted}`}
-                        aria-label="More emojis"
-                      >
-                        <PlusIcon className="h-3.5 w-3.5" />
-                      </button>
-                      <div className="mx-0.5 h-3.5 w-[1px] bg-current opacity-15" />
-                      <button
-                        onClick={() => {
-                          setMsgMoreMenuId((prev) => (prev === msg.id ? null : msg.id));
-                          setEmojiPickerMsgId(null);
-                        }}
-                        className={`flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-[#d98b3c]/15 ${
-                          msgMoreMenuId === msg.id ? 'bg-[#d98b3c]/20 text-[#d98b3c]' : t.muted
-                        }`}
-                        aria-label="Message actions"
-                      >
-                        <DotsIcon className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-
-                    {msgMoreMenuId === msg.id && (
-                      <div
-                        style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
-                        className={`flex items-center gap-1 rounded-2xl border p-1 shadow-xl ${t.menuBg}`}
-                      >
-                        <button
-                          onClick={() => handleCopyMessage(msg.text)}
-                          className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#d98b3c] transition hover:bg-[#d98b3c]/15"
-                        >
-                          <CopyIcon />
-                          <span>{copy.copyBtn}</span>
-                        </button>
-                        <button
-                          onPointerDown={(e) => e.preventDefault()}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            setReplyTo(msg);
-                            setActiveMsgMenu(null);
-                            setMsgMoreMenuId(null);
-                            setEmojiPickerMsgId(null);
-                            focusInputForReply();
-                          }}
-                          className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#d98b3c] transition hover:bg-[#d98b3c]/15"
-                        >
-                          <ReplyIcon />
-                          <span>{copy.reply}</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
 
                 <div
                   onClick={(e) => handleMessageClick(e, msg, isMenuOpen, isMe)}
@@ -2911,6 +2942,20 @@ export default function ChaChokroPage() {
                                 : copy.guest(msg.replyTo.seat)
                             } · ${msg.replyTo.text}`}
                       </span>
+                    </div>
+                  )}
+                  {msg.replyTo.unsent
+                          ? copy.unsentReply
+                          : msg.replyTo.guestId && hiddenGuestIds.includes(msg.replyTo.guestId)
+                            ? copy.hiddenReply
+                            : `${
+                                me && msg.replyTo.seat === me.seat
+                                  ? copy.you
+                                  : copy.guest(msg.replyTo.seat)
+                              } · ${msg.replyTo.text}`}
+                  {isMe && msg.edited && (
+                    <div className={`mb-0.5 text-[9.5px] font-medium opacity-70 ${t.muted}`}>
+                      {copy.editedLabel}
                     </div>
                   )}
 
@@ -3210,6 +3255,27 @@ export default function ChaChokroPage() {
               ))}
           </div>
         )}
+        {editingMsg && (
+          <div className={`flex items-center justify-between border-t px-3.5 py-2 text-xs ${t.footerBg}`}>
+            <div className="min-w-0 flex-1 border-l-2 border-[#d98b3c] pl-2.5">
+              <span className="block text-[11px] font-medium text-[#d98b3c]">
+                {copy.editingLabel}
+              </span>
+              <span className={`block truncate ${t.muted}`}>{editingMsg.text}</span>
+            </div>
+            <button
+              onClick={() => {
+                setEditingMsg(null);
+                setInputText('');
+                if (textareaRef.current) textareaRef.current.style.height = 'auto';
+              }}
+              className={`ml-3 rounded-full p-1 transition hover:bg-black/10 ${t.muted}`}
+              aria-label="Cancel edit"
+            >
+              <CloseIcon />
+            </button>
+          </div>
+        )}
         {replyTo && (
           <div className={`flex items-center justify-between border-t px-3.5 py-2 text-xs ${t.footerBg}`}>
             <div className="min-w-0 flex-1 border-l-2 border-[#d98b3c] pl-2.5">
@@ -3295,6 +3361,106 @@ export default function ChaChokroPage() {
             </form>
           </div>
         </footer>
+        {/* Facebook Lite স্টাইল অ্যাকশন ও রিঅ্যাকশন বটম-শিট (চ্যাট কার্ডের ভেতরে) */}
+        {activeMsgMenu && (() => {
+          const targetMsg = messages.find((m) => m.id === activeMsgMenu && m.type === 'chat');
+          if (!targetMsg) return null;
+          const isTargetMe = me && targetMsg.seat === me.seat;
+
+          return (
+            <div
+              className="absolute inset-0 z-40 flex items-end justify-center bg-black/45 backdrop-blur-[1.5px]"
+              onClick={() => {
+                setActiveMsgMenu(null);
+                setMsgMoreMenuId(null);
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`w-full rounded-t-3xl border-t px-4 pt-2.5 pb-5 shadow-2xl ${t.modalBg}`}
+              >
+                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-current opacity-20" />
+
+                {/* ওপরের সারি: রিঅ্যাকশন + প্লাস বাটন */}
+                <div className="mb-3.5 flex items-center justify-between gap-1 rounded-2xl border border-current/10 px-2 py-1.5">
+                  <div className="flex flex-1 items-center justify-around">
+                    {REACTION_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => handleReaction(targetMsg.id, emoji)}
+                        className="flex h-10 w-10 items-center justify-center rounded-full text-2xl transition hover:scale-125 hover:bg-[#d98b3c]/15 active:scale-95"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmojiPickerMsgId(targetMsg.id);
+                      setActiveMsgMenu(null);
+                    }}
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:bg-[#d98b3c]/15 active:scale-95 ${t.inputBg} ${t.muted}`}
+                    aria-label="More emojis"
+                  >
+                    <PlusIcon className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* নিচের সারি: কপি, রিপ্লাই, এডিট, আনসেন্ড */}
+                <div className={`grid gap-2 ${isTargetMe ? 'grid-cols-4' : 'grid-cols-2'}`}>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyMessage(targetMsg.text)}
+                    className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl py-3 text-[11px] font-medium transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+                  >
+                    <CopyIcon className="h-4 w-4" />
+                    <span>{copy.copyBtn}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setEditingMsg(null);
+                      setReplyTo(targetMsg);
+                      setActiveMsgMenu(null);
+                      focusInputForReply();
+                    }}
+                    className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl py-3 text-[11px] font-medium transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+                  >
+                    <ReplyIcon className="h-4 w-4" />
+                    <span>{copy.reply}</span>
+                  </button>
+
+                  {isTargetMe && (
+                    <button
+                      type="button"
+                      onClick={() => handleStartEdit(targetMsg)}
+                      className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl py-3 text-[11px] font-medium transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+                    >
+                      <EditIcon className="h-4 w-4" />
+                      <span>{copy.editBtn}</span>
+                    </button>
+                  )}
+
+                  {isTargetMe && (
+                    <button
+                      type="button"
+                      onClick={() => handleUnsendMessage(targetMsg.id)}
+                      className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl py-3 text-[11px] font-medium text-[#e07a5f] transition hover:bg-[#e07a5f]/15 active:scale-95 ${t.inputBg}`}
+                    >
+                      <TrashIcon className="h-4 w-4" />
+                      <span>{copy.unsendBtn}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* ইনস্ট্যান্ট বটম-শিট ইমোজি পিকার */}

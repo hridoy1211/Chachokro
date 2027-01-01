@@ -768,6 +768,111 @@ io.on('connection', (socket) => {
     replyAck({ ok: true });
   });
 
+  socket.on('edit_message', ({ messageId, text } = {}, ack) => {
+    const replyAck = (res) => {
+      if (typeof ack === 'function') ack(res);
+    };
+    if (!currentTableId || !tables.has(currentTableId)) {
+      replyAck({ ok: false });
+      return;
+    }
+    if (typeof messageId !== 'string' || typeof text !== 'string') {
+      replyAck({ ok: false });
+      return;
+    }
+    const rawText = text.trim();
+    if (!rawText) {
+      replyAck({ ok: false });
+      return;
+    }
+    if (isRateLimited('edit_message', 4000, 6)) {
+      socket.emit('system_message', {
+        id: `sys_${Date.now()}_${Math.random()}`,
+        text: '⚠️ একটু ধীরে এডিট করুন।'
+      });
+      replyAck({ ok: false });
+      return;
+    }
+    if (rawText.length > MAX_MESSAGE_LENGTH) {
+      socket.emit('system_message', {
+        id: `sys_${Date.now()}_${Math.random()}`,
+        text: '⚠️ মেসেজ সর্বোচ্চ ৫০০ অক্ষরের মধ্যে হতে হবে।'
+      });
+      replyAck({ ok: false });
+      return;
+    }
+    const restrictedReason = containsRestrictedContact(rawText);
+    if (restrictedReason) {
+      socket.emit('system_message', {
+        id: `sys_${Date.now()}_${Math.random()}`,
+        text: `⚠️ ${restrictedReason}`
+      });
+      replyAck({ ok: false });
+      return;
+    }
+
+    const members = tables.get(currentTableId);
+    const sender = members.find((m) => m.id === socket.id);
+    if (!sender) {
+      replyAck({ ok: false });
+      return;
+    }
+
+    const history = tableMessages.get(currentTableId);
+    if (!history) {
+      replyAck({ ok: false });
+      return;
+    }
+    const targetMsg = history.find((m) => m.type === 'chat' && m.id === messageId);
+    if (!targetMsg || targetMsg.seat !== sender.seat) {
+      replyAck({ ok: false });
+      return;
+    }
+
+    targetMsg.text = rawText;
+    targetMsg.edited = true;
+
+    // কেউ এই মেসেজে রিপ্লাই দিয়ে থাকলে তার প্রিভিউ টেক্সটও আপডেট হবে
+    history.forEach((m) => {
+      if (m.type === 'chat' && m.replyTo && m.replyTo.id === messageId) {
+        m.replyTo.text = rawText.slice(0, 200);
+      }
+    });
+
+    io.to(currentTableId).emit('message_edited', {
+      messageId,
+      text: rawText,
+      edited: true
+    });
+    replyAck({ ok: true });
+  });
+
+  socket.on('unsend_message', ({ messageId } = {}) => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    if (typeof messageId !== 'string') return;
+    if (isRateLimited('interact', 3000, 10)) return;
+
+    const members = tables.get(currentTableId);
+    const sender = members.find((m) => m.id === socket.id);
+    if (!sender) return;
+
+    const history = tableMessages.get(currentTableId);
+    if (!history) return;
+
+    const idx = history.findIndex((m) => m.type === 'chat' && m.id === messageId);
+    if (idx === -1 || history[idx].seat !== sender.seat) return;
+
+    history.splice(idx, 1);
+
+    // কেউ এই মেসেজে রিপ্লাই দিয়ে থাকলে প্রিভিউ আপডেট
+    history.forEach((m) => {
+      if (m.type === 'chat' && m.replyTo && m.replyTo.id === messageId) {
+        m.replyTo.unsent = true;
+      }
+    });
+
+    io.to(currentTableId).emit('message_unsent', { messageId });
+  });
   socket.on('mark_seen', ({ messageIds } = {}) => {
     if (!currentTableId || !tables.has(currentTableId)) return;
     if (!Array.isArray(messageIds) || messageIds.length === 0) return;
