@@ -17,6 +17,8 @@ const {
   startGame,
   executeRoll,
   leaveGame,
+  scheduleDisconnectLeave,
+  cancelDisconnectLeave,
   rematchGame,
   getGameForTable,
   clearGameForTable
@@ -505,7 +507,7 @@ io.on('connection', (socket) => {
     if (!leavingUser) return;
 
     clearOfflineTimer(leavingTableId, leavingUser.seat);
-    leaveGame(leavingTableId, leavingUser.seat, io, false);
+    scheduleDisconnectLeave(leavingTableId, leavingUser.seat, io);
     const updatedMembers = members.filter((m) => m.id !== socket.id);
 
     if (updatedMembers.length === 0) {
@@ -576,6 +578,7 @@ io.on('connection', (socket) => {
     if (existing) {
       const { tableId, members, member } = existing;
       clearOfflineTimer(tableId, member.seat);
+      cancelDisconnectLeave(tableId, member.seat);
       takeOverOldSocket(member.id, tableId);
       member.id = socket.id;
       member.online = true;

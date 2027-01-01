@@ -4,9 +4,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { playDiceRollSound, playSlideSound } from './gameSounds';
 
-const DICE_ROLL_DURATION_MS = 1500; // ১.৫ সেকেন্ড 3D ডাইস গড়ানোর সময়
+const DICE_ROLL_DURATION_MS = 1500;
 
-// হুবহু আগের মইয়ের ঘর (ছোট → বড়)
 const LADDERS = {
   2: 38,
   4: 14,
@@ -16,7 +15,6 @@ const LADDERS = {
   80: 99
 };
 
-// হুবহু আগের সাপের ঘর (বড় মাথা → ছোট লেজ)
 const SNAKES = {
   51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 16 },
   56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 16 },
@@ -25,7 +23,6 @@ const SNAKES = {
   98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 17.5 }
 };
 
-// সিট অনুযায়ী স্থায়ী (Fixed) 3D গুটির রঙ — সবার স্ক্রিনে একই দেখাবে
 const FIXED_SEAT_STYLES = {
   1: {
     nameBn: 'লাল', nameEn: 'Red',
@@ -57,7 +54,6 @@ const FIXED_SEAT_STYLES = {
   }
 };
 
-// ১–১০০ ঘরের (row, col) পজিশন (0..9)
 function getCellCoords(num) {
   const idx = num - 1;
   const rowFromBottom = Math.floor(idx / 10);
@@ -72,10 +68,8 @@ function getCellCenterPct(num) {
   return { x: col * 10 + 5, y: row * 10 + 5 };
 }
 
-// ভিন্টেজ কার্ডবোর্ড নিরপেক্ষ রঙ
 const VINTAGE_TILES = ['#f7efe0', '#eadbc2', '#e4d0b2', '#efe4cf'];
 
-// এক ঘরে একাধিক গুটি এলে ছোট অফসেট
 function getPawnOffset(index, total) {
   if (total <= 1) return { ox: 0, oy: 0 };
   const slots = [
@@ -87,7 +81,6 @@ function getPawnOffset(index, total) {
   return slots[index % slots.length];
 }
 
-// 3D কিউব ডাইসের প্রতিটি মুখের ফোঁটা (pips) বিন্যাস
 const PIP_POSITIONS = {
   1: [4],
   2: [0, 8],
@@ -150,7 +143,7 @@ function DiceFace({ value, transform }) {
 
 function Dice3D({ value = 1, rolling = false }) {
   const safeVal = value >= 1 && value <= 6 ? value : 1;
-  const half = 15; // 30px কিউবের অর্ধেক
+  const half = 15;
 
   return (
     <div
@@ -202,9 +195,10 @@ export default function SnakeLaddersBoard({
   const [isRolling, setIsRolling] = useState(false);
   const [isAnimatingMove, setIsAnimatingMove] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [displayDice, setDisplayDice] = useState(game?.lastRoll || 1);
   const [displayPositions, setDisplayPositions] = useState(game?.positions || {});
-  const [slideDurations, setSlideDurations] = useState({}); // { seat: ms }
+  const [slideDurations, setSlideDurations] = useState({});
   const [displayEvent, setDisplayEvent] = useState(game?.lastEvent || null);
   const [hasClickedRoll, setHasClickedRoll] = useState(false);
   const [showWinnerModal, setShowWinnerModal] = useState(false);
@@ -238,6 +232,13 @@ export default function SnakeLaddersBoard({
     !isAnimatingMove &&
     !hasClickedRoll;
   const players = game?.players || [];
+  const leftPlayers = game?.leftPlayers || [];
+
+  // বোর্ডে দেখানোর জন্য সক্রিয় + চলে যাওয়া সবার লিস্ট
+  const visibleSeats = useMemo(() => {
+    const set = new Set([...players, ...leftPlayers]);
+    return Array.from(set).sort((a, b) => a - b);
+  }, [players, leftPlayers]);
 
   // ৩০ সেকেন্ডের টার্ন টাইমার
   useEffect(() => {
@@ -251,7 +252,7 @@ export default function SnakeLaddersBoard({
     return () => clearInterval(id);
   }, [game?.status, game?.turnEndsAt, game?.turnIdx]);
 
-  // রোল আসলে: ১.৫s 3D ডাইস + সাউন্ড → তারপর গুটির স্মুথ স্লাইড অ্যানিমেশন + শাঁই সাউন্ড
+  // রোল আসলে: ১.৫s 3D ডাইস + হালকা ক্লিক সাউন্ড → তারপর গুটির স্মুথ স্লাইড + নরম হুশ সাউন্ড
   useEffect(() => {
     const ev = game?.lastEvent;
     if (!ev || !ev.ts) {
@@ -272,7 +273,6 @@ export default function SnakeLaddersBoard({
     setIsAnimatingMove(true);
     setHasClickedRoll(false);
 
-    // ডাইস গড়ানোর বাস্তবসম্মত সাউন্ড (১.৫ সেকেন্ড)
     playDiceRollSound(DICE_ROLL_DURATION_MS, soundMutedRef.current);
 
     schedule(() => {
@@ -293,12 +293,10 @@ export default function SnakeLaddersBoard({
         const pauseMs = ev.kind === 'snake' ? 250 : 200;
         const secondLegMs = ev.kind === 'snake' ? 700 : 600;
 
-        // ধাপ ১: মইয়ের গোড়া বা সাপের মুখে স্লাইড
         setSlideDurations((prev) => ({ ...prev, [seat]: firstLegMs }));
         setDisplayPositions((prev) => ({ ...prev, [seat]: ev.mid }));
         playSlideSound(firstLegMs, 'flat', soundMutedRef.current);
 
-        // ধাপ ২: একটু থেমে মই ধরে ওপরে বা সাপের শরীর বেয়ে নিচে স্লাইড
         schedule(() => {
           setSlideDurations((prev) => ({ ...prev, [seat]: secondLegMs }));
           setDisplayPositions((prev) => ({ ...prev, [seat]: ev.to }));
@@ -316,7 +314,6 @@ export default function SnakeLaddersBoard({
           }, secondLegMs + 80);
         }, firstLegMs + pauseMs);
       } else {
-        // সাধারণ চাল: সরাসরি স্মুথ স্লাইড (~৪৫০ms)
         const moveMs = 450;
         setSlideDurations((prev) => ({ ...prev, [seat]: moveMs }));
         setDisplayPositions((prev) => ({ ...prev, [seat]: ev.to }));
@@ -346,6 +343,7 @@ export default function SnakeLaddersBoard({
       setIsAnimatingMove(false);
       setHasClickedRoll(false);
       setShowWinnerModal(false);
+      setShowExitConfirm(false);
       lastEventTsRef.current = null;
     }
   }, [game?.status, game?.lastEvent]);
@@ -356,7 +354,14 @@ export default function SnakeLaddersBoard({
     onRoll();
   };
 
-  // ১০×১০ গ্রিড (১০০ ওপরে বাম থেকে শুরু)
+  const handleCloseClick = () => {
+    if (game?.status === 'playing') {
+      setShowExitConfirm(true);
+    } else {
+      onClose();
+    }
+  };
+
   const gridCells = useMemo(() => {
     const arr = [];
     for (let r = 0; r < 10; r++) {
@@ -370,10 +375,9 @@ export default function SnakeLaddersBoard({
     return arr;
   }, []);
 
-  // একই ঘরে একাধিক গুটি থাকলে তাদের অফসেট নির্ণয়
   const pawnSlotMap = useMemo(() => {
     const bySquare = {};
-    players.forEach((seat) => {
+    visibleSeats.forEach((seat) => {
       const pos = displayPositions[seat] || 1;
       if (!bySquare[pos]) bySquare[pos] = [];
       bySquare[pos].push(seat);
@@ -385,7 +389,7 @@ export default function SnakeLaddersBoard({
       });
     });
     return out;
-  }, [players, displayPositions]);
+  }, [visibleSeats, displayPositions]);
 
   const seatLabel = (seat) => {
     if (seat === mySeat) return isEn ? 'You' : 'তুমি';
@@ -470,7 +474,7 @@ export default function SnakeLaddersBoard({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseClick}
             className={`flex h-8 w-8 items-center justify-center rounded-full border border-current/15 text-xs transition hover:bg-black/15 active:scale-95 ${t.muted}`}
             aria-label="Close game"
           >
@@ -479,7 +483,7 @@ export default function SnakeLaddersBoard({
         </div>
       </div>
 
-      {/* অস্থায়ী টোস্ট (চা / নাস্তা বা সাপ-মই ইভেন্ট) */}
+      {/* অস্থায়ী টোস্ট */}
       <div className="relative flex min-h-[30px] items-center justify-center px-3 pt-1.5">
         {toastText ? (
           <div className={`rounded-full border border-[#d98b3c]/50 px-3 py-0.5 text-[11px] font-medium shadow-md ${t.optionActive}`}>
@@ -501,7 +505,7 @@ export default function SnakeLaddersBoard({
               : 'border-[#5a3a21] bg-[#2a1f16]'
           }`}
         >
-          {/* লেয়ার ১ (z-0): ১০×১০ ভিন্টেজ ঘরের ব্যাকগ্রাউন্ড */}
+          {/* লেয়ার ১: ১০×১০ ভিন্টেজ ঘর */}
           <div className="grid h-full w-full grid-cols-10 grid-rows-10">
             {gridCells.map((num, idx) => {
               const row = Math.floor(idx / 10);
@@ -524,9 +528,8 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ২ (z-10): ট্রান্সপারেন্ট PNG বাঁশের মই ও কিউট সাপ (হুবহু আগের ঘরে) */}
+          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও কিউট সাপ */}
           <div className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden">
-            {/* মই (Ladders) */}
             {Object.entries(LADDERS).map(([fromStr, toNum]) => {
               const a = getCellCenterPct(Number(fromStr));
               const b = getCellCenterPct(toNum);
@@ -558,7 +561,6 @@ export default function SnakeLaddersBoard({
               );
             })}
 
-            {/* সাপ (Snakes) — সরু ও সুষম অনুপাত, যাতে ওভারল্যাপ কম হয় */}
             {Object.entries(SNAKES).map(([headStr, cfg]) => {
               const h = getCellCenterPct(Number(headStr));
               const tl = getCellCenterPct(cfg.tail);
@@ -591,7 +593,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ৩ (z-20): ঘরের সংখ্যা সবার ওপরে — কখনো সাপ/মইয়ের নিচে ঢাকা পড়বে না */}
+          {/* লেয়ার ৩: ঘরের সংখ্যা সবার ওপরে */}
           <div className="pointer-events-none absolute inset-0 z-20 grid h-full w-full grid-cols-10 grid-rows-10">
             {gridCells.map((num) => {
               const isFinish = num === 100;
@@ -612,9 +614,10 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ৪ (z-30): ফ্লোটিং গুটি — স্মুথ স্লাইডিং অ্যানিমেশনসহ */}
+          {/* লেয়ার ৪: ফ্লোটিং গুটি — স্মুথ স্লাইডিং ও চলে যাওয়া প্লেয়ারের ফেড গুটি */}
           <div className="pointer-events-none absolute inset-0 z-30">
-            {players.map((seat) => {
+            {visibleSeats.map((seat) => {
+              const isLeft = leftPlayers.includes(seat);
               const pos = displayPositions[seat] || 1;
               const center = getCellCenterPct(pos);
               const slot = pawnSlotMap[seat] || { idx: 0, total: 1 };
@@ -627,21 +630,23 @@ export default function SnakeLaddersBoard({
               return (
                 <span
                   key={`pawn_${seat}`}
-                  title={seatLabel(seat)}
+                  title={isLeft ? `${seatLabel(seat)} (${isEn ? 'Left' : 'চলে গেছেন'})` : seatLabel(seat)}
                   style={{
                     position: 'absolute',
                     left: `${center.x + ox}%`,
                     top: `${center.y + oy}%`,
                     transform: 'translate(-50%, -50%)',
                     background: st.grad,
-                    transition: `left ${dur}ms cubic-bezier(0.25, 0.82, 0.25, 1), top ${dur}ms cubic-bezier(0.25, 0.82, 0.25, 1)`
+                    opacity: isLeft ? 0.35 : 1,
+                    filter: isLeft ? 'grayscale(0.95)' : 'none',
+                    transition: `left ${dur}ms cubic-bezier(0.25, 0.82, 0.25, 1), top ${dur}ms cubic-bezier(0.25, 0.82, 0.25, 1), opacity 0.3s ease`
                   }}
                   className={`${
                     multi
                       ? 'h-4 w-4 text-[7.5px] border'
                       : 'h-5.5 w-5.5 sm:h-6 sm:w-6 text-[10px] border-[1.5px]'
                   } flex items-center justify-center rounded-full border-white/95 font-bold text-white shadow-[0_3px_7px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.55)] ${
-                    isMine ? 'ring-2 ring-[#fef08a]/95 z-10' : ''
+                    isMine && !isLeft ? 'ring-2 ring-[#fef08a]/95 z-10' : ''
                   }`}
                 >
                   {isMine ? '★' : seat}
@@ -710,21 +715,69 @@ export default function SnakeLaddersBoard({
               </div>
             </div>
           )}
+
+          {/* খেলা থেকে বের হওয়ার কনফার্মেশন পপ-আপ */}
+          {showExitConfirm && (
+            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/72 p-5 text-center text-white backdrop-blur-[2px]">
+              <h3 className="text-base font-bold">
+                {isEn ? 'Leave the game?' : 'খেলা থেকে বের হতে চান?'}
+              </h3>
+              <p className="mt-1.5 max-w-[240px] text-[11.5px] leading-relaxed text-white/80">
+                {players.length <= 2
+                  ? isEn
+                    ? 'Only 2 players are left, so leaving will end the game.'
+                    : 'মাত্র ২ জন খেলছেন, তাই বের হলে খেলা শেষ হয়ে যাবে।'
+                  : isEn
+                    ? 'Others will keep playing and your pawn will stay faded.'
+                    : 'বাকিদের খেলা চলতে থাকবে এবং তোমার গুটি হালকা হয়ে থাকবে।'}
+              </p>
+              <div className="mt-4 flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowExitConfirm(false)}
+                  className="rounded-full border border-white/25 bg-white/12 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/22 active:scale-95"
+                >
+                  {isEn ? 'Stay' : 'খেলায় থাকুন'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExitConfirm(false);
+                    onClose();
+                  }}
+                  className="rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-500 active:scale-95"
+                >
+                  {isEn ? 'Leave' : 'বের হন'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ৪ খেলোয়াড়ের স্ট্যাটাস পিল */}
         <div className="mt-2.5 flex w-full max-w-[392px] flex-wrap items-center justify-center gap-1.5">
-          {players.map((seat) => {
+          {visibleSeats.map((seat) => {
+            const isLeft = leftPlayers.includes(seat);
             const st = FIXED_SEAT_STYLES[seat] || FIXED_SEAT_STYLES[1];
-            const active = game?.status === 'playing' && currentTurnSeat === seat;
+            const active = !isLeft && game?.status === 'playing' && currentTurnSeat === seat;
             return (
               <div
                 key={seat}
                 className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
-                  active ? `${st.ring} border-transparent ring-2 shadow-sm` : 'border-current/12 opacity-85'
+                  isLeft
+                    ? 'border-current/10 opacity-45 line-through'
+                    : active
+                      ? `${st.ring} border-transparent ring-2 shadow-sm`
+                      : 'border-current/12 opacity-85'
                 } ${t.inputBg}`}
               >
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: st.grad }} />
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{
+                    background: st.grad,
+                    filter: isLeft ? 'grayscale(1)' : 'none'
+                  }}
+                />
                 <span>{seatLabel(seat)}</span>
                 <span className={t.muted}>· {displayPositions[seat] || 1}</span>
               </div>
@@ -733,7 +786,7 @@ export default function SnakeLaddersBoard({
         </div>
       </div>
 
-      {/* নিচের কন্ট্রোল বার: + (চা/টা), 3D ডাইস/রোল বাটন, চ্যাট আইকন */}
+      {/* নিচের কন্ট্রোল বার */}
       <div className={`flex items-center justify-between gap-2 border-t px-3 py-2.5 ${t.footerBg}`}>
         <button
           type="button"

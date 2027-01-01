@@ -4,9 +4,9 @@
 const crypto = require('crypto');
 
 const TURN_DURATION_MS = 30000; // প্রতি চালে ৩০ সেকেন্ড
+const DISCONNECT_GRACE_MS = 20000; // রিফ্রেশ/ড্রপ হলে ২০ সেকেন্ড অপেক্ষা
 const MIN_PLAYERS = 2;
 
-// সিট অনুযায়ী স্থায়ী (Fixed) রঙ — সবার স্ক্রিনে একই দেখাবে
 const SEAT_COLORS_MAP = {
   1: 'red',
   2: 'green',
@@ -14,7 +14,6 @@ const SEAT_COLORS_MAP = {
   4: 'yellow'
 };
 
-// ছবির সাথে মিলিয়ে মই (ছোট → বড়)
 const LADDERS = {
   2: 38,
   4: 14,
@@ -24,7 +23,6 @@ const LADDERS = {
   80: 99
 };
 
-// ছবির সাথে মিলিয়ে সাপ (বড় মাথা → ছোট লেজ)
 const SNAKES = {
   51: 11,
   56: 15,
@@ -35,11 +33,21 @@ const SNAKES = {
 
 const tableGames = new Map(); // tableId -> game state
 const turnTimers = new Map(); // tableId -> timeout id
+const disconnectTimers = new Map(); // `${tableId}:${seat}` -> timeout id
 
 function clearTurnTimer(tableId) {
   if (turnTimers.has(tableId)) {
     clearTimeout(turnTimers.get(tableId));
     turnTimers.delete(tableId);
+  }
+}
+
+function clearTableDisconnectTimers(tableId) {
+  for (const [key, timer] of disconnectTimers.entries()) {
+    if (key.startsWith(`${tableId}:`)) {
+      clearTimeout(timer);
+      disconnectTimers.delete(key);
+    }
   }
 }
 
@@ -49,13 +57,14 @@ function serializeGame(game) {
     type: game.type,
     status: game.status, // 'lobby' | 'playing' | 'ended'
     hostSeat: game.hostSeat,
-    players: [...game.players], // [1, 2, 3, 4]
-    positions: { ...game.positions }, // { 1: 1, 2: 1, ... }
+    players: [...game.players], // সক্রিয় খেলোয়াড়
+    leftPlayers: [...(game.leftPlayers || [])], // যারা খেলা ছেড়ে চলে গেছেন (ফেড গুটি)
+    positions: { ...game.positions }, // সক্রিয় + চলে যাওয়া সবার শেষ অবস্থান
     turnIdx: game.turnIdx,
     currentTurnSeat: game.players[game.turnIdx] ?? null,
     turnEndsAt: game.turnEndsAt || null,
     lastRoll: game.lastRoll,
-    lastEvent: game.lastEvent, // { kind, seat, roll, from, mid, to, isAuto, ts }
+    lastEvent: game.lastEvent,
     winnerSeat: game.winnerSeat || null,
     colors: SEAT_COLORS_MAP
   };
@@ -94,14 +103,12 @@ function executeRoll(tableId, seat, io, isAuto = false) {
 
   clearTurnTimer(tableId);
 
-  // ক্রিপ্টোগ্রাফিক ফেয়ার ডাইস — সবসময় শুধু ১ থেকে ৬ এর মধ্যেই পড়বে
-  const roll = crypto.randomInt(1, 7);
+  const roll = crypto.randomInt(1, 7); // সবসময় ১–৬
   const from = game.positions[seat] || 1;
   let target = from + roll;
   let eventKind = isAuto ? 'timeout' : 'move';
   let midPos = target;
 
-  // ১০০ পার হলে গুটি নড়বে না (সাপ লুডুর আসল নিয়ম)
   if (target > 100) {
     target = from;
     midPos = from;
@@ -152,11 +159,13 @@ function createOrJoinGame(tableId, seat, gameType, io) {
   }
 
   if (!existing || existing.status === 'ended') {
+    clearTableDisconnectTimers(tableId);
     const fresh = {
       type: gameType === 'snakes' ? 'snakes' : 'snakes',
       status: 'lobby',
       hostSeat: seat,
       players: [seat],
+      leftPlayers: [],
       positions: { [seat]: 1 },
       turnIdx: 0,
       turnEndsAt: null,
@@ -172,6 +181,7 @@ function createOrJoinGame(tableId, seat, gameType, io) {
   if (!existing.players.includes(seat)) {
     existing.players.push(seat);
     existing.players.sort((a, b) => a - b);
+    existing.leftPlayers = (existing.leftPlayers || []).filter((s) => s !== seat);
     existing.positions[seat] = 1;
   }
   io.to(tableId).emit('game_updated', serializeGame(existing));
@@ -184,7 +194,9 @@ function startGame(tableId, seat, io) {
   if (game.players.length < MIN_PLAYERS) return false;
   if (!game.players.includes(seat)) return false;
 
+  clearTableDisconnectTimers(tableId);
   game.status = 'playing';
+  game.leftPlayers = [];
   game.turnIdx = 0;
   game.lastRoll = null;
   game.lastEvent = null;
@@ -199,11 +211,18 @@ function startGame(tableId, seat, io) {
 }
 
 function leaveGame(tableId, seat, io, closeAll = false) {
+  const key = `${tableId}:${seat}`;
+  if (disconnectTimers.has(key)) {
+    clearTimeout(disconnectTimers.get(key));
+    disconnectTimers.delete(key);
+  }
+
   const game = tableGames.get(tableId);
   if (!game) return;
 
   if (closeAll) {
     clearTurnTimer(tableId);
+    clearTableDisconnectTimers(tableId);
     tableGames.delete(tableId);
     io.to(tableId).emit('game_updated', null);
     return;
@@ -213,10 +232,19 @@ function leaveGame(tableId, seat, io, closeAll = false) {
   if (idx === -1) return;
 
   game.players.splice(idx, 1);
-  delete game.positions[seat];
+
+  if (game.status === 'playing') {
+    // চলে যাওয়া প্লেয়ারের গুটি বোর্ডে ফেড অবস্থায় রাখার জন্য leftPlayers-এ রাখা হলো
+    if (!game.leftPlayers.includes(seat)) {
+      game.leftPlayers.push(seat);
+    }
+  } else {
+    delete game.positions[seat];
+  }
 
   if (game.players.length === 0 || (game.status === 'playing' && game.players.length < MIN_PLAYERS)) {
     clearTurnTimer(tableId);
+    clearTableDisconnectTimers(tableId);
     tableGames.delete(tableId);
     io.to(tableId).emit('game_updated', null);
     return;
@@ -238,17 +266,45 @@ function leaveGame(tableId, seat, io, closeAll = false) {
   io.to(tableId).emit('game_updated', serializeGame(game));
 }
 
+// রিফ্রেশ/সাময়িক নেট ড্রপে সাথে সাথে বাদ না দিয়ে ২০ সেকেন্ড অপেক্ষা
+function scheduleDisconnectLeave(tableId, seat, io) {
+  const game = tableGames.get(tableId);
+  if (!game || !game.players.includes(seat)) return;
+
+  const key = `${tableId}:${seat}`;
+  if (disconnectTimers.has(key)) {
+    clearTimeout(disconnectTimers.get(key));
+  }
+  const timer = setTimeout(() => {
+    disconnectTimers.delete(key);
+    leaveGame(tableId, seat, io, false);
+  }, DISCONNECT_GRACE_MS);
+
+  disconnectTimers.set(key, timer);
+}
+
+function cancelDisconnectLeave(tableId, seat) {
+  const key = `${tableId}:${seat}`;
+  if (disconnectTimers.has(key)) {
+    clearTimeout(disconnectTimers.get(key));
+    disconnectTimers.delete(key);
+  }
+}
+
 function rematchGame(tableId, seat, io) {
   const game = tableGames.get(tableId);
   if (!game || !game.players.includes(seat)) return false;
   if (game.players.length < MIN_PLAYERS) return false;
 
   clearTurnTimer(tableId);
+  clearTableDisconnectTimers(tableId);
   game.status = 'playing';
+  game.leftPlayers = [];
   game.turnIdx = 0;
   game.lastRoll = null;
   game.lastEvent = null;
   game.winnerSeat = null;
+  game.positions = {};
   game.players.forEach((s) => {
     game.positions[s] = 1;
   });
@@ -264,6 +320,7 @@ function getGameForTable(tableId) {
 
 function clearGameForTable(tableId) {
   clearTurnTimer(tableId);
+  clearTableDisconnectTimers(tableId);
   tableGames.delete(tableId);
 }
 
@@ -275,6 +332,8 @@ module.exports = {
   startGame,
   executeRoll,
   leaveGame,
+  scheduleDisconnectLeave,
+  cancelDisconnectLeave,
   rematchGame,
   getGameForTable,
   clearGameForTable
