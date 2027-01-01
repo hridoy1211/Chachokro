@@ -3,6 +3,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import dynamic from 'next/dynamic';
+
+const SnakeLaddersBoard = dynamic(() => import('../components/SnakeLaddersBoard'), {
+  ssr: false
+});
 
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
 const TEA_OPTIONS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
@@ -139,6 +144,10 @@ const UI_TEXT = {
     drawerTopic: 'আড্ডার টপিক',
     drawerPoll: 'লাইভ পোল',
     drawerRefill: 'চা রিফিল ও টা',
+    drawerGames: 'খেলাধুলা',
+    gameSnakes: 'সাপ লুডু',
+    gameJoin: 'যোগ দিন',
+    gameWaiting: 'গেমে আছেন',
     drawerSnackOnly: 'চা ও টা',
     snackOnlyTitle: 'সাথে কী নেবে?',
     teaStillHotNote: 'চা শেষ হলে নতুন করে রিফিল করতে পারবে।',
@@ -255,6 +264,10 @@ const UI_TEXT = {
     drawerTopic: 'Adda Topic',
     drawerPoll: 'Live Poll',
     drawerRefill: 'Refill Tea & Snack',
+    drawerGames: 'Games',
+    gameSnakes: 'Snakes & Ladders',
+    gameJoin: 'Join Game',
+    gameWaiting: 'In Lobby',
     drawerSnackOnly: 'Tea & Snack',
     snackOnlyTitle: 'Want a snack?',
     teaStillHotNote: 'You can refill tea once your cup is empty.',
@@ -886,6 +899,11 @@ export default function ChaChokroPage() {
   const [showThemeSubmenu, setShowThemeSubmenu] = useState(false);
   const [showLangSubmenu, setShowLangSubmenu] = useState(false);
   const [showPlusHint, setShowPlusHint] = useState(false);
+  const [activeGame, setActiveGame] = useState(null);
+  const [showGameOverlay, setShowGameOverlay] = useState(false);
+  const [gameUnreadCount, setGameUnreadCount] = useState(0);
+  const [gameToast, setGameToast] = useState('');
+  const gameToastTimerRef = useRef(null);
 
   const [theme, setTheme] = useState('system');
   const [lang, setLang] = useState('bn');
@@ -1303,6 +1321,12 @@ export default function ChaChokroPage() {
 
     socket.on('system_message', (sysMsg) => {
       setMessages((prev) => [...prev, { ...sysMsg, type: 'system' }]);
+      if (sysMsg.action === 'refill' || sysMsg.action === 'snack') {
+        const toastMsg = sysMsg.text;
+        setGameToast(toastMsg);
+        if (gameToastTimerRef.current) clearTimeout(gameToastTimerRef.current);
+        gameToastTimerRef.current = setTimeout(() => setGameToast(''), 3000);
+      }
       if (sysMsg.action === 'leave' && sysMsg.seat) {
         setUnstableSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
         setTypingSeats((prev) => prev.filter((s) => s !== sysMsg.seat));
@@ -1428,6 +1452,14 @@ export default function ChaChokroPage() {
           return { ...msg, seenBy: [...prevSeen, seat] };
         })
       );
+    });
+
+    socket.on('game_updated', (gameState) => {
+      setActiveGame(gameState);
+      if (!gameState) {
+        setShowGameOverlay(false);
+        setGameUnreadCount(0);
+      }
     });
 
     socket.on('disconnect', () => {
@@ -1892,6 +1924,14 @@ export default function ChaChokroPage() {
   const handleVotePoll = (pollId, optionIndex) => {
     if (!socketRef.current) return;
     socketRef.current.emit('vote_poll', { pollId, optionIndex });
+  };
+  const handleInviteOrJoinGame = (gameType = 'snakes') => {
+    if (!socketRef.current) return;
+    socketRef.current.emit('game_invite_or_join', { gameType });
+    setShowActionDrawer(false);
+    setDrawerView('menu');
+    setShowGameOverlay(true);
+    setGameUnreadCount(0);
   };
 
   const handleReaction = (messageId, emoji) => {
@@ -3145,33 +3185,39 @@ export default function ChaChokroPage() {
             className={`mx-3 mb-2 rounded-2xl border p-3 shadow-xl ${t.menuBg}`}
           >
             {drawerView === 'menu' ? (
-              <div className="flex flex-col gap-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.preventDefault()}
-                    onClick={() => handleIcebreaker('topic')}
-                    className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
-                  >
-                    <BulbIcon className="h-4 w-4 text-[#d98b3c]" />
-                    <span>{copy.drawerTopic}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.preventDefault()}
-                    onClick={() => handleIcebreaker('poll')}
-                    className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
-                  >
-                    <PollIcon className="h-4 w-4 text-[#d98b3c]" />
-                    <span>{copy.drawerPoll}</span>
-                  </button>
-                </div>
-
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => handleIcebreaker('topic')}
+                  className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
+                >
+                  <BulbIcon className="h-4 w-4 text-[#d98b3c]" />
+                  <span>{copy.drawerTopic}</span>
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => handleIcebreaker('poll')}
+                  className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
+                >
+                  <PollIcon className="h-4 w-4 text-[#d98b3c]" />
+                  <span>{copy.drawerPoll}</span>
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => handleInviteOrJoinGame('snakes')}
+                  className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
+                >
+                  <span className="text-sm leading-none">🎲</span>
+                  <span>{copy.drawerGames}</span>
+                </button>
                 <button
                   type="button"
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={() => setDrawerView('refill')}
-                  className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-xs font-bold transition active:scale-[0.98] ${
+                  className={`flex items-center justify-center gap-2 rounded-2xl py-3 text-xs font-bold transition active:scale-[0.98] ${
                     teaFinished
                       ? 'bg-[#d98b3c] text-[#110d0a] shadow-[0_4px_16px_rgba(217,139,60,0.35)]'
                       : `${t.inputBg} border border-[#d98b3c]/35 text-[#d98b3c]`
@@ -3406,6 +3452,60 @@ export default function ChaChokroPage() {
             </form>
           </div>
         </footer>
+
+        {activeGame && !showGameOverlay && (
+          <div className={`mx-3 mb-2 flex items-center justify-between rounded-2xl border border-[#d98b3c]/35 px-3 py-2 text-xs ${t.menuBg}`}>
+            <span className="font-semibold">🎲 {copy.gameSnakes}</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeGame.status === 'lobby' && me && !activeGame.players.includes(me.seat)) {
+                  handleInviteOrJoinGame('snakes');
+                } else {
+                  setShowGameOverlay(true);
+                  setGameUnreadCount(0);
+                }
+              }}
+              className="rounded-full bg-[#d98b3c] px-3 py-1 text-[11px] font-bold text-[#110d0a]"
+            >
+              {activeGame.status === 'lobby' && me && !activeGame.players.includes(me.seat)
+                ? copy.gameJoin
+                : lang === 'en' ? 'Open Board' : 'বোর্ড খুলুন'}
+            </button>
+          </div>
+        )}
+
+        {activeGame && showGameOverlay && (
+          <SnakeLaddersBoard
+            game={activeGame}
+            mySeat={me?.seat}
+            lang={lang}
+            theme={theme}
+            t={t}
+            unreadCount={gameUnreadCount}
+            toastText={gameToast}
+            onRoll={() => socketRef.current?.emit('game_roll')}
+            onStart={() => socketRef.current?.emit('game_start')}
+            onRematch={() => socketRef.current?.emit('game_rematch')}
+            onClose={() => {
+              if (activeGame.status === 'playing' || activeGame.status === 'lobby') {
+                socketRef.current?.emit('game_leave', { closeAll: false });
+              } else {
+                socketRef.current?.emit('game_leave', { closeAll: true });
+              }
+              setShowGameOverlay(false);
+            }}
+            onOpenChat={() => {
+              setShowGameOverlay(false);
+              setGameUnreadCount(0);
+            }}
+            onOpenTeaDrawer={() => {
+              setShowGameOverlay(false);
+              openRefillDrawer();
+            }}
+          />
+        )}
+
         {/* Facebook Lite স্টাইল অ্যাকশন ও রিঅ্যাকশন বটম-শিট (চ্যাট কার্ডের ভেতরে) */}
         {activeMsgMenu && (() => {
           const targetMsg = messages.find((m) => m.id === activeMsgMenu && m.type === 'chat');

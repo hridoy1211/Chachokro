@@ -12,6 +12,16 @@ const {
   CASUAL_POLLS
 } = require('./topics');
 
+const {
+  createOrJoinGame,
+  startGame,
+  executeRoll,
+  leaveGame,
+  rematchGame,
+  getGameForTable,
+  clearGameForTable
+} = require('./games');
+
 const app = express();
 app.use(cors());
 
@@ -355,6 +365,7 @@ function clearTableDecks(tableId) {
   tablePollHistory.delete(tableId);
   tablePollTurn.delete(tableId);
   tableMessages.delete(tableId);
+  clearGameForTable(tableId);
 }
 
 function pushTableMessage(tableId, item) {
@@ -494,6 +505,7 @@ io.on('connection', (socket) => {
     if (!leavingUser) return;
 
     clearOfflineTimer(leavingTableId, leavingUser.seat);
+    leaveGame(leavingTableId, leavingUser.seat, io, false);
     const updatedMembers = members.filter((m) => m.id !== socket.id);
 
     if (updatedMembers.length === 0) {
@@ -1081,8 +1093,57 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('leave_table', () => leaveTableExplicitly());
+  // ========================
+  // গেম ইভেন্ট (সাপ লুডু)
+  // ========================
+  socket.on('game_invite_or_join', ({ gameType = 'snakes' } = {}) => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    if (isRateLimited('game_action', 2000, 4)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+    createOrJoinGame(currentTableId, user.seat, gameType, io);
+  });
 
+  socket.on('game_start', () => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+    startGame(currentTableId, user.seat, io);
+  });
+
+  socket.on('game_roll', () => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    if (isRateLimited('game_roll', 1000, 3)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+    executeRoll(currentTableId, user.seat, io, false);
+  });
+
+  socket.on('game_rematch', () => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+    rematchGame(currentTableId, user.seat, io);
+  });
+
+  socket.on('game_leave', ({ closeAll = false } = {}) => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+    leaveGame(currentTableId, user.seat, io, Boolean(closeAll));
+  });
+
+  socket.on('game_sync', () => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    socket.emit('game_updated', getGameForTable(currentTableId));
+  });
+
+  socket.on('leave_table', () => leaveTableExplicitly());
   socket.on('disconnect', () => {
     const sockets = activeClients.get(clientId);
     if (sockets) {
