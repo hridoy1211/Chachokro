@@ -1,10 +1,16 @@
 // server/games.js
 // সাপ লুডু (Snakes & Ladders) সার্ভার-সাইড গেম ইঞ্জিন
+// নিয়ম:
+// - শুরুতে সবার গুটি বাইরে (0) থাকে
+// - বোর্ডে ঢুকতে ১ (এক) তুলতে হয়
+// - ১ উঠলে বোনাস চাল (গুটি জমে থাকে: pendingMove)
+// - পরপর ৩ বার ১ উঠলে পুরো চাল বাতিল হয়ে টার্ন পরের জনের কাছে যায়
+// - ৩ বা ৪ জন খেললে ১ম, ২য়, ৩য় বিজয়ী হওয়া পর্যন্ত (শুধু ১ জন বাকি না থাকা পর্যন্ত) খেলা চলে
 
 const crypto = require('crypto');
 
-const TURN_DURATION_MS = 30000; // প্রতি চালে ৩০ সেকেন্ড
-const DISCONNECT_GRACE_MS = 20000; // রিফ্রেশ/ড্রপ হলে ২০ সেকেন্ড অপেক্ষা
+const TURN_DURATION_MS = 30000;
+const DISCONNECT_GRACE_MS = 20000;
 const MIN_PLAYERS = 2;
 
 const SEAT_COLORS_MAP = {
@@ -31,9 +37,9 @@ const SNAKES = {
   98: 8
 };
 
-const tableGames = new Map(); // tableId -> game state
-const turnTimers = new Map(); // tableId -> timeout id
-const disconnectTimers = new Map(); // `${tableId}:${seat}` -> timeout id
+const tableGames = new Map();
+const turnTimers = new Map();
+const disconnectTimers = new Map();
 
 function clearTurnTimer(tableId) {
   if (turnTimers.has(tableId)) {
@@ -57,15 +63,18 @@ function serializeGame(game) {
     type: game.type,
     status: game.status, // 'lobby' | 'playing' | 'ended'
     hostSeat: game.hostSeat,
-    players: [...game.players], // সক্রিয় খেলোয়াড়
-    leftPlayers: [...(game.leftPlayers || [])], // যারা খেলা ছেড়ে চলে গেছেন (ফেড গুটি)
-    positions: { ...game.positions }, // সক্রিয় + চলে যাওয়া সবার শেষ অবস্থান
+    players: [...game.players], // এখনো যারা খেলছে (বাইরে বা বোর্ডে)
+    winners: [...(game.winners || [])], // যারা ১০০-তে পৌঁছে জিতে গেছে (ক্রম অনুযায়ী: ১ম, ২য়...)
+    leftPlayers: [...(game.leftPlayers || [])],
+    positions: { ...game.positions }, // 0 = বাইরে, 1..100 = বোর্ডে
+    pendingMove: game.pendingMove || 0, // ১ উঠে জমে থাকা ঘর
+    consecutiveOnes: game.consecutiveOnes || 0, // পরপর কতবার ১ উঠেছে
     turnIdx: game.turnIdx,
     currentTurnSeat: game.players[game.turnIdx] ?? null,
     turnEndsAt: game.turnEndsAt || null,
     lastRoll: game.lastRoll,
     lastEvent: game.lastEvent,
-    winnerSeat: game.winnerSeat || null,
+    winnerSeat: (game.winners && game.winners[0]) || null,
     colors: SEAT_COLORS_MAP
   };
 }
@@ -90,6 +99,8 @@ function scheduleTurnTimer(tableId, io) {
 }
 
 function advanceTurn(game) {
+  game.pendingMove = 0;
+  game.consecutiveOnes = 0;
   if (!game.players || game.players.length === 0) return;
   game.turnIdx = (game.turnIdx + 1) % game.players.length;
 }
@@ -103,9 +114,77 @@ function executeRoll(tableId, seat, io, isAuto = false) {
 
   clearTurnTimer(tableId);
 
-  const roll = crypto.randomInt(1, 7); // সবসময় ১–৬
-  const from = game.positions[seat] || 1;
-  let target = from + roll;
+  const roll = crypto.randomInt(1, 7);
+  const from = game.positions[seat] ?? 0;
+
+  // ── ১ উঠলে (বোনাস চাল ও পরপর ৩ বার ১ হলে বাতিল) ──
+  if (roll === 1) {
+    const nextOnes = (game.consecutiveOnes || 0) + 1;
+
+    if (nextOnes >= 3) {
+      // পরপর ৩ বার ১ → পুরো চাল বাতিল
+      game.lastRoll = roll;
+      game.lastEvent = {
+        kind: 'triple_one',
+        seat,
+        roll,
+        from,
+        mid: from,
+        to: from,
+        isAuto,
+        ts: Date.now()
+      };
+      advanceTurn(game);
+      scheduleTurnTimer(tableId, io);
+      io.to(tableId).emit('game_updated', serializeGame(game));
+      return true;
+    }
+
+    // ১ম বা ২য় বার ১ → বোনাস চাল পাবে (গুটি জমে থাকবে)
+    game.consecutiveOnes = nextOnes;
+    game.pendingMove = (game.pendingMove || 0) + 1;
+    game.lastRoll = roll;
+    game.lastEvent = {
+      kind: 'bonus_one',
+      seat,
+      roll,
+      from,
+      mid: from,
+      to: from,
+      pending: game.pendingMove,
+      ones: nextOnes,
+      isAuto,
+      ts: Date.now()
+    };
+    scheduleTurnTimer(tableId, io);
+    io.to(tableId).emit('game_updated', serializeGame(game));
+    return true;
+  }
+
+  // ── ১ ছাড়া অন্য কিছু (২–৬) উঠলে ──
+  const totalMove = (game.pendingMove || 0) + roll;
+
+  // যদি গুটি এখনো বাইরে (0) থাকে এবং কোনো ১ জমে না থাকে
+  if (from === 0 && game.pendingMove === 0) {
+    game.lastRoll = roll;
+    game.lastEvent = {
+      kind: 'need_one',
+      seat,
+      roll,
+      from: 0,
+      mid: 0,
+      to: 0,
+      isAuto,
+      ts: Date.now()
+    };
+    advanceTurn(game);
+    scheduleTurnTimer(tableId, io);
+    io.to(tableId).emit('game_updated', serializeGame(game));
+    return true;
+  }
+
+  // জমে থাকা ১ + নতুন চাল দিয়ে গুটি এগোনো
+  let target = from + totalMove;
   let eventKind = isAuto ? 'timeout' : 'move';
   let midPos = target;
 
@@ -131,6 +210,7 @@ function executeRoll(tableId, seat, io, isAuto = false) {
     kind: eventKind,
     seat,
     roll,
+    totalMove,
     from,
     mid: midPos,
     to: target,
@@ -138,10 +218,40 @@ function executeRoll(tableId, seat, io, isAuto = false) {
     ts: Date.now()
   };
 
+  // কেউ ১০০-তে পৌঁছালে
   if (target === 100) {
-    game.status = 'ended';
-    game.winnerSeat = seat;
-    game.turnEndsAt = null;
+    if (!game.winners.includes(seat)) {
+      game.winners.push(seat);
+    }
+    const rank = game.winners.length;
+    game.lastEvent.rank = rank;
+
+    // তাকে সক্রিয় players থেকে সরানো হলো (কিন্তু খেলা দেখতে পারবে)
+    const idx = game.players.indexOf(seat);
+    if (idx !== -1) {
+      game.players.splice(idx, 1);
+      if (idx < game.turnIdx) {
+        game.turnIdx -= 1;
+      }
+    }
+
+    // যদি আর মাত্র ১ জন (বা ০ জন) বাকি থাকে, তবেই খেলা শেষ
+    if (game.players.length <= 1) {
+      game.status = 'ended';
+      game.turnEndsAt = null;
+      game.pendingMove = 0;
+      game.consecutiveOnes = 0;
+      io.to(tableId).emit('game_updated', serializeGame(game));
+      return true;
+    }
+
+    // নাহলে বাকিদের খেলা চলতে থাকবে
+    game.pendingMove = 0;
+    game.consecutiveOnes = 0;
+    if (game.turnIdx >= game.players.length) {
+      game.turnIdx = 0;
+    }
+    scheduleTurnTimer(tableId, io);
     io.to(tableId).emit('game_updated', serializeGame(game));
     return true;
   }
@@ -161,17 +271,19 @@ function createOrJoinGame(tableId, seat, gameType, io) {
   if (!existing || existing.status === 'ended') {
     clearTableDisconnectTimers(tableId);
     const fresh = {
-      type: gameType === 'snakes' ? 'snakes' : 'snakes',
+      type: 'snakes',
       status: 'lobby',
       hostSeat: seat,
       players: [seat],
+      winners: [],
       leftPlayers: [],
-      positions: { [seat]: 1 },
+      positions: { [seat]: 0 },
+      pendingMove: 0,
+      consecutiveOnes: 0,
       turnIdx: 0,
       turnEndsAt: null,
       lastRoll: null,
-      lastEvent: null,
-      winnerSeat: null
+      lastEvent: null
     };
     tableGames.set(tableId, fresh);
     io.to(tableId).emit('game_updated', serializeGame(fresh));
@@ -182,7 +294,7 @@ function createOrJoinGame(tableId, seat, gameType, io) {
     existing.players.push(seat);
     existing.players.sort((a, b) => a - b);
     existing.leftPlayers = (existing.leftPlayers || []).filter((s) => s !== seat);
-    existing.positions[seat] = 1;
+    existing.positions[seat] = 0;
   }
   io.to(tableId).emit('game_updated', serializeGame(existing));
   return { ok: true, game: serializeGame(existing), created: false };
@@ -196,13 +308,15 @@ function startGame(tableId, seat, io) {
 
   clearTableDisconnectTimers(tableId);
   game.status = 'playing';
+  game.winners = [];
   game.leftPlayers = [];
+  game.pendingMove = 0;
+  game.consecutiveOnes = 0;
   game.turnIdx = 0;
   game.lastRoll = null;
   game.lastEvent = null;
-  game.winnerSeat = null;
   game.players.forEach((s) => {
-    game.positions[s] = 1;
+    game.positions[s] = 0;
   });
 
   scheduleTurnTimer(tableId, io);
@@ -234,7 +348,6 @@ function leaveGame(tableId, seat, io, closeAll = false) {
   game.players.splice(idx, 1);
 
   if (game.status === 'playing') {
-    // চলে যাওয়া প্লেয়ারের গুটি বোর্ডে ফেড অবস্থায় রাখার জন্য leftPlayers-এ রাখা হলো
     if (!game.leftPlayers.includes(seat)) {
       game.leftPlayers.push(seat);
     }
@@ -242,7 +355,7 @@ function leaveGame(tableId, seat, io, closeAll = false) {
     delete game.positions[seat];
   }
 
-  if (game.players.length === 0 || (game.status === 'playing' && game.players.length < MIN_PLAYERS)) {
+  if (game.players.length === 0 || (game.status === 'playing' && game.players.length + game.winners.length < MIN_PLAYERS)) {
     clearTurnTimer(tableId);
     clearTableDisconnectTimers(tableId);
     tableGames.delete(tableId);
@@ -251,22 +364,30 @@ function leaveGame(tableId, seat, io, closeAll = false) {
   }
 
   if (game.hostSeat === seat) {
-    game.hostSeat = game.players[0];
+    game.hostSeat = game.players[0] || game.winners[0];
   }
 
   if (game.status === 'playing') {
-    if (idx < game.turnIdx) {
-      game.turnIdx -= 1;
-    } else if (game.turnIdx >= game.players.length) {
-      game.turnIdx = 0;
+    if (game.players.length === 1 && game.winners.length > 0) {
+      game.status = 'ended';
+      game.turnEndsAt = null;
+    } else {
+      if (idx < game.turnIdx) {
+        game.turnIdx -= 1;
+      } else if (game.turnIdx >= game.players.length) {
+        game.turnIdx = 0;
+      }
+      if (idx === game.turnIdx) {
+        game.pendingMove = 0;
+        game.consecutiveOnes = 0;
+      }
+      scheduleTurnTimer(tableId, io);
     }
-    scheduleTurnTimer(tableId, io);
   }
 
   io.to(tableId).emit('game_updated', serializeGame(game));
 }
 
-// রিফ্রেশ/সাময়িক নেট ড্রপে সাথে সাথে বাদ না দিয়ে ২০ সেকেন্ড অপেক্ষা
 function scheduleDisconnectLeave(tableId, seat, io) {
   const game = tableGames.get(tableId);
   if (!game || !game.players.includes(seat)) return;
@@ -293,20 +414,24 @@ function cancelDisconnectLeave(tableId, seat) {
 
 function rematchGame(tableId, seat, io) {
   const game = tableGames.get(tableId);
-  if (!game || !game.players.includes(seat)) return false;
-  if (game.players.length < MIN_PLAYERS) return false;
+  if (!game) return false;
+  const allSeats = Array.from(new Set([...game.players, ...(game.winners || [])])).sort((a, b) => a - b);
+  if (allSeats.length < MIN_PLAYERS) return false;
 
   clearTurnTimer(tableId);
   clearTableDisconnectTimers(tableId);
-  game.status = 'playing';
+  game.players = allSeats;
+  game.winners = [];
   game.leftPlayers = [];
+  game.status = 'playing';
+  game.pendingMove = 0;
+  game.consecutiveOnes = 0;
   game.turnIdx = 0;
   game.lastRoll = null;
   game.lastEvent = null;
-  game.winnerSeat = null;
   game.positions = {};
-  game.players.forEach((s) => {
-    game.positions[s] = 1;
+  allSeats.forEach((s) => {
+    game.positions[s] = 0;
   });
 
   scheduleTurnTimer(tableId, io);

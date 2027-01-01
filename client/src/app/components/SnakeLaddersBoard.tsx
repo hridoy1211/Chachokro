@@ -15,13 +15,13 @@ const LADDERS = {
   80: 99
 };
 
-// সাপগুলো স্বাভাবিক অনুপাতে মোটা ও মাথা-লেজ সঠিক ঘরে রাখার জন্য অ্যাডজাস্টেড
+// সাপগুলোর সঠিক পজিশন ও সুষম অনুপাত (বোর্ডের বাইরে বের হবে না)
 const SNAKES = {
-  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 21,   pad: 10, dxOff: 0,  dyOff: -2 },
-  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 21,   pad: 11, dxOff: 0,  dyOff: -2.5 },
-  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 16,   pad: 6,  dxOff: 0,  dyOff: -1 },
-  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 19,   pad: 10, dxOff: 0,  dyOff: -2 },
-  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 22.5, pad: 14, dxOff: -3, dyOff: -2 }
+  51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 15.5, pad: 10, dxOff: -1.5, dyOff: -2 },
+  56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 19,   pad: 11, dxOff: 0,    dyOff: -2.5 },
+  62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 15,   pad: 6,  dxOff: 0,    dyOff: -1 },
+  92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 17.5, pad: 6,  dxOff: 0,    dyOff: -1.5 },
+  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 21,   pad: 13, dxOff: -2.2, dyOff: -2 }
 };
 
 const FIXED_SEAT_STYLES = {
@@ -56,7 +56,7 @@ const FIXED_SEAT_STYLES = {
 };
 
 function getCellCoords(num) {
-  const idx = num - 1;
+  const idx = Math.max(1, num) - 1;
   const rowFromBottom = Math.floor(idx / 10);
   const colInRow = idx % 10;
   const col = rowFromBottom % 2 === 0 ? colInRow : 9 - colInRow;
@@ -177,6 +177,13 @@ function Dice3D({ value = 1, rolling = false }) {
   );
 }
 
+const rankLabelBn = (rank) => {
+  if (rank === 1) return '১ম';
+  if (rank === 2) return '২য়';
+  if (rank === 3) return '৩য়';
+  return `${rank}র্থ`;
+};
+
 export default function SnakeLaddersBoard({
   game,
   mySeat,
@@ -226,19 +233,34 @@ export default function SnakeLaddersBoard({
   const isEn = lang === 'en';
   const title = isEn ? 'Snakes & Ladders' : 'সাপ লুডু';
   const currentTurnSeat = game?.currentTurnSeat;
+  const players = game?.players || [];
+  const winners = game?.winners || [];
+  const leftPlayers = game?.leftPlayers || [];
+
   const isMyTurn =
     game?.status === 'playing' &&
     currentTurnSeat === mySeat &&
     !isRolling &&
     !isAnimatingMove &&
     !hasClickedRoll;
-  const players = game?.players || [];
-  const leftPlayers = game?.leftPlayers || [];
 
-  const visibleSeats = useMemo(() => {
-    const set = new Set([...players, ...leftPlayers]);
+  const allSeats = useMemo(() => {
+    const set = new Set([...players, ...winners, ...leftPlayers]);
     return Array.from(set).sort((a, b) => a - b);
-  }, [players, leftPlayers]);
+  }, [players, winners, leftPlayers]);
+
+  // যেসব গুটি এখনো বোর্ডের বাইরে (position === 0)
+  const waitingSeats = useMemo(() => {
+    if (game?.status !== 'playing') return [];
+    return allSeats.filter(
+      (s) => !leftPlayers.includes(s) && !winners.includes(s) && (displayPositions[s] ?? 0) === 0
+    );
+  }, [allSeats, leftPlayers, winners, displayPositions, game?.status]);
+
+  // যেসব গুটি বোর্ডের ভেতরে (position >= 1)
+  const boardSeats = useMemo(() => {
+    return allSeats.filter((s) => (displayPositions[s] ?? 0) >= 1);
+  }, [allSeats, displayPositions]);
 
   useEffect(() => {
     if (!game || game.status !== 'playing' || !game.turnEndsAt) return;
@@ -249,7 +271,7 @@ export default function SnakeLaddersBoard({
     update();
     const id = setInterval(update, 250);
     return () => clearInterval(id);
-  }, [game?.status, game?.turnEndsAt, game?.turnIdx]);
+  }, [game?.status, game?.turnEndsAt, game?.turnIdx, game?.pendingMove]);
 
   useEffect(() => {
     const ev = game?.lastEvent;
@@ -281,7 +303,12 @@ export default function SnakeLaddersBoard({
       const seat = ev.seat;
       const isSpecial = ev.kind === 'ladder' || ev.kind === 'snake';
 
-      if (ev.kind === 'overshoot') {
+      if (
+        ev.kind === 'overshoot' ||
+        ev.kind === 'need_one' ||
+        ev.kind === 'bonus_one' ||
+        ev.kind === 'triple_one'
+      ) {
         setIsAnimatingMove(false);
         return;
       }
@@ -352,7 +379,7 @@ export default function SnakeLaddersBoard({
   };
 
   const handleCloseClick = () => {
-    if (game?.status === 'playing') {
+    if (game?.status === 'playing' && players.includes(mySeat)) {
       setShowExitConfirm(true);
     } else {
       onClose();
@@ -374,8 +401,8 @@ export default function SnakeLaddersBoard({
 
   const pawnSlotMap = useMemo(() => {
     const bySquare = {};
-    visibleSeats.forEach((seat) => {
-      const pos = displayPositions[seat] || 1;
+    boardSeats.forEach((seat) => {
+      const pos = displayPositions[seat];
       if (!bySquare[pos]) bySquare[pos] = [];
       bySquare[pos].push(seat);
     });
@@ -386,7 +413,7 @@ export default function SnakeLaddersBoard({
       });
     });
     return out;
-  }, [visibleSeats, displayPositions]);
+  }, [boardSeats, displayPositions]);
 
   const seatLabel = (seat) => {
     if (seat === mySeat) return isEn ? 'You' : 'তুমি';
@@ -399,6 +426,34 @@ export default function SnakeLaddersBoard({
     const isMe = ev.seat === mySeat;
     const who = seatLabel(ev.seat);
 
+    if (ev.rank) {
+      return isEn
+        ? `🏆 ${who} finished #${ev.rank}!`
+        : isMe
+          ? `🏆 তুমি ${rankLabelBn(ev.rank)} হয়ে জিতেছ!`
+          : `🏆 ${who} ${rankLabelBn(ev.rank)} হয়ে জিতেছেন!`;
+    }
+    if (ev.kind === 'triple_one') {
+      return isEn
+        ? `❌ Three 1s! ${who}'s turn forfeited`
+        : isMe
+          ? `❌ পরপর তিনবার ১! তোমার চাল বাতিল`
+          : `❌ পরপর তিনবার ১! ${who}-এর চাল বাতিল`;
+    }
+    if (ev.kind === 'bonus_one') {
+      return isEn
+        ? `🎯 ${who} rolled 1! Bonus turn (saved: ${ev.pending})`
+        : isMe
+          ? `🎯 তুমি ১ পেলে! বোনাস চাল (জমে আছে: ${ev.pending})`
+          : `🎯 ${who} ১ পেলেন! বোনাস চাল (জমে আছে: ${ev.pending})`;
+    }
+    if (ev.kind === 'need_one') {
+      return isEn
+        ? `${who} rolled ${ev.roll} (needs 1 to enter)`
+        : isMe
+          ? `তুমি ${ev.roll} পেলে (শুরু করতে ১ লাগবে)`
+          : `${who} ${ev.roll} পেলেন (শুরু করতে ১ লাগবে)`;
+    }
     if (ev.kind === 'ladder') {
       if (isEn) return `🪜 ${who} climbed ${ev.mid} → ${ev.to}!`;
       return isMe
@@ -423,10 +478,11 @@ export default function SnakeLaddersBoard({
         ? `⏱ অটো-চাল: তুমি ${ev.roll} পেলে`
         : `⏱ অটো-চাল: ${who} ${ev.roll} পেলেন`;
     }
-    if (isEn) return `${who} rolled ${ev.roll} → ${ev.to}`;
+    const moveVal = ev.totalMove || ev.roll;
+    if (isEn) return `${who} moved ${moveVal} → ${ev.to}`;
     return isMe
-      ? `তুমি ${ev.roll} পেয়ে ${ev.to}-এ গেলে`
-      : `${who} ${ev.roll} পেয়ে ${ev.to}-এ গেলেন`;
+      ? `তুমি ${moveVal} ঘর এগিয়ে ${ev.to}-এ গেলে`
+      : `${who} ${moveVal} ঘর এগিয়ে ${ev.to}-এ গেলেন`;
   })();
 
   const isLight = theme === 'light';
@@ -453,12 +509,16 @@ export default function SnakeLaddersBoard({
           <span className="text-lg">🎲</span>
           <div className="min-w-0 leading-tight">
             <h2 className="truncate text-[14px] font-bold">{title}</h2>
-            {game?.status === 'playing' && (
+            {game?.status === 'playing' && currentTurnSeat && (
               <span className={`flex items-center gap-1.5 text-[10.5px] font-medium ${FIXED_SEAT_STYLES[currentTurnSeat]?.text || t.muted}`}>
                 <span className={`h-2 w-2 rounded-full ${FIXED_SEAT_STYLES[currentTurnSeat]?.bg || 'bg-[#d98b3c]'}`} />
                 {isMyTurn
-                  ? isEn ? 'Your Turn' : 'তোমার চাল'
-                  : isEn ? `Guest ${currentTurnSeat} Turn` : `অতিথি ${currentTurnSeat}-এর চাল`}
+                  ? isEn
+                    ? game?.pendingMove > 0 ? `Your Bonus Turn (+${game.pendingMove})` : 'Your Turn'
+                    : game?.pendingMove > 0 ? `তোমার বোনাস চাল (+${game.pendingMove})` : 'তোমার চাল'
+                  : isEn
+                    ? `Guest ${currentTurnSeat} Turn`
+                    : `অতিথি ${currentTurnSeat}-এর চাল`}
                 <span className={`ml-1 ${secondsLeft <= 6 ? 'text-red-400 font-bold animate-pulse' : t.muted}`}>
                   · {secondsLeft}s
                 </span>
@@ -499,8 +559,8 @@ export default function SnakeLaddersBoard({
         </div>
       </div>
 
-      {/* অস্থায়ী টোস্ট */}
-      <div className="relative flex min-h-[30px] items-center justify-center px-3 pt-1.5">
+      {/* অস্থায়ী টোস্ট / ইভেন্ট ব্যানার */}
+      <div className="relative flex min-h-[28px] items-center justify-center px-3 pt-1">
         {toastText ? (
           <div className={`rounded-full border border-[#d98b3c]/50 px-3 py-0.5 text-[11px] font-medium shadow-md ${t.optionActive}`}>
             {toastText}
@@ -513,9 +573,9 @@ export default function SnakeLaddersBoard({
       </div>
 
       {/* মূল বোর্ড এরিয়া */}
-      <div className="flex flex-1 flex-col items-center justify-center px-2.5 py-2 overflow-hidden">
+      <div className="flex flex-1 flex-col items-center justify-center px-2.5 py-1.5 overflow-hidden">
         <div
-          className={`relative aspect-square w-full max-w-[392px] overflow-hidden rounded-xl border-[5px] shadow-[0_14px_35px_rgba(0,0,0,0.45)] ${
+          className={`relative aspect-square w-full max-w-[388px] overflow-hidden rounded-xl border-[5px] shadow-[0_14px_35px_rgba(0,0,0,0.45)] ${
             isLight
               ? 'border-[#6d4526] bg-[#eadbc2]'
               : 'border-[#5a3a21] bg-[#2a1f16]'
@@ -544,7 +604,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও কিউট সাপ */}
+          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও সাপ */}
           <div className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden">
             {Object.entries(LADDERS).map(([fromStr, toNum]) => {
               const a = getCellCenterPct(Number(fromStr));
@@ -609,7 +669,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ৩: কাঠের ওপর খোদাই করা (Engraved) স্টাইলের নাম্বার */}
+          {/* লেয়ার ৩: কাঠের ওপর খোদাই করা নাম্বার */}
           <div className="pointer-events-none absolute inset-0 z-20 grid h-full w-full grid-cols-10 grid-rows-10">
             {gridCells.map((num) => {
               const isFinish = num === 100;
@@ -632,11 +692,11 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ৪: ফ্লোটিং গুটি */}
+          {/* লেয়ার ৪: বোর্ডের ভেতরের গুটি */}
           <div className="pointer-events-none absolute inset-0 z-30">
-            {visibleSeats.map((seat) => {
+            {boardSeats.map((seat) => {
               const isLeft = leftPlayers.includes(seat);
-              const pos = displayPositions[seat] || 1;
+              const pos = displayPositions[seat];
               const center = getCellCenterPct(pos);
               const slot = pawnSlotMap[seat] || { idx: 0, total: 1 };
               const { ox, oy } = getPawnOffset(slot.idx, slot.total);
@@ -644,11 +704,11 @@ export default function SnakeLaddersBoard({
               const isMine = seat === mySeat;
               const dur = slideDurations[seat] || 420;
               const multi = slot.total > 1;
+              const rankIdx = winners.indexOf(seat);
 
               return (
                 <span
                   key={`pawn_${seat}`}
-                  title={isLeft ? `${seatLabel(seat)} (${isEn ? 'Left' : 'চলে গেছেন'})` : seatLabel(seat)}
                   style={{
                     position: 'absolute',
                     left: `${center.x + ox}%`,
@@ -667,7 +727,7 @@ export default function SnakeLaddersBoard({
                     isMine && !isLeft ? 'ring-2 ring-[#fef08a]/95 z-10' : ''
                   }`}
                 >
-                  {isMine ? '★' : seat}
+                  {rankIdx !== -1 ? '🏆' : isMine ? '★' : seat}
                 </span>
               );
             })}
@@ -706,27 +766,47 @@ export default function SnakeLaddersBoard({
             </div>
           )}
 
-          {/* খেলা শেষ ওভারলে */}
+          {/* খেলা শেষ ফাইনাল লিডারবোর্ড ওভারলে */}
           {showEndedOverlay && (
-            <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/75 p-5 text-center text-white backdrop-blur-[2px]">
-              <div className="mb-2 text-4xl">🏆</div>
+            <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/78 p-5 text-center text-white backdrop-blur-[2px]">
+              <div className="mb-1.5 text-4xl">🏆</div>
               <h3 className="text-lg font-bold text-[#e5a663]">
-                {game.winnerSeat === mySeat
-                  ? isEn ? 'You Won!' : 'তুমি জিতেছ!'
-                  : isEn ? `Guest ${game.winnerSeat} Won!` : `অতিথি ${game.winnerSeat} জিতেছেন!`}
+                {isEn ? 'Game Over!' : 'খেলা শেষ!'}
               </h3>
-              <div className="mt-5 flex gap-2.5">
+              <div className="my-3 flex w-full max-w-[230px] flex-col gap-1.5">
+                {winners.map((s, idx) => (
+                  <div
+                    key={s}
+                    className="flex items-center justify-between rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold"
+                  >
+                    <span>
+                      {isEn ? `#${idx + 1}` : rankLabelBn(idx + 1)} · {seatLabel(s)}
+                    </span>
+                    <span>{idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}</span>
+                  </div>
+                ))}
+                {players.map((s) => (
+                  <div
+                    key={s}
+                    className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-1.5 text-xs text-white/75"
+                  >
+                    <span>{seatLabel(s)}</span>
+                    <span>{displayPositions[s] || 0}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 flex gap-2.5">
                 <button
                   type="button"
                   onClick={onRematch}
-                  className="rounded-full bg-[#d98b3c] px-5 py-2.5 text-xs font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
+                  className="rounded-full bg-[#d98b3c] px-5 py-2 text-xs font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
                 >
                   {isEn ? 'Play Again' : 'আরেকবার খেলুন'}
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20 active:scale-95"
+                  className="rounded-full border border-white/25 bg-white/10 px-5 py-2 text-xs font-semibold text-white transition hover:bg-white/20 active:scale-95"
                 >
                   {isEn ? 'Close' : 'বন্ধ করুন'}
                 </button>
@@ -772,12 +852,41 @@ export default function SnakeLaddersBoard({
           )}
         </div>
 
+        {/* বোর্ডের নিচে গুটি রাখার ট্রে (কেবল যাদের ১ ওঠেনি তারা দেখাবে) */}
+        {waitingSeats.length > 0 && (
+          <div className="mt-2 flex items-center gap-2 rounded-lg border border-[#6b4f35]/55 bg-gradient-to-b from-[#4a311d] to-[#342213] px-3 py-1.5 shadow-md">
+            <span className="text-[11px] font-medium text-[#f1e4d0]">
+              {isEn ? 'Roll 1 to start:' : 'শুরু করতে ১ তুলুন:'}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {waitingSeats.map((seat) => {
+                const st = FIXED_SEAT_STYLES[seat] || FIXED_SEAT_STYLES[1];
+                const isMine = seat === mySeat;
+                return (
+                  <span
+                    key={`wait_${seat}`}
+                    style={{ background: st.grad }}
+                    className={`flex h-5.5 w-5.5 items-center justify-center rounded-full border-[1.5px] border-white/95 text-[10px] font-bold text-white shadow-[0_2px_5px_rgba(0,0,0,0.5)] ${
+                      isMine ? 'ring-2 ring-[#fef08a]/90' : ''
+                    }`}
+                  >
+                    {isMine ? '★' : seat}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* ৪ খেলোয়াড়ের স্ট্যাটাস পিল */}
-        <div className="mt-2.5 flex w-full max-w-[392px] flex-wrap items-center justify-center gap-1.5">
-          {visibleSeats.map((seat) => {
+        <div className="mt-2 flex w-full max-w-[388px] flex-wrap items-center justify-center gap-1.5">
+          {allSeats.map((seat) => {
             const isLeft = leftPlayers.includes(seat);
+            const rankIdx = winners.indexOf(seat);
+            const pos = displayPositions[seat] ?? 0;
             const st = FIXED_SEAT_STYLES[seat] || FIXED_SEAT_STYLES[1];
-            const active = !isLeft && game?.status === 'playing' && currentTurnSeat === seat;
+            const active = !isLeft && rankIdx === -1 && game?.status === 'playing' && currentTurnSeat === seat;
+
             return (
               <div
                 key={seat}
@@ -797,7 +906,14 @@ export default function SnakeLaddersBoard({
                   }}
                 />
                 <span>{seatLabel(seat)}</span>
-                <span className={t.muted}>· {displayPositions[seat] || 1}</span>
+                <span className={t.muted}>
+                  ·{' '}
+                  {rankIdx !== -1
+                    ? isEn ? `#${rankIdx + 1}🏆` : `${rankLabelBn(rankIdx + 1)}🏆`
+                    : pos === 0
+                      ? isEn ? 'Out' : 'বাইরে'
+                      : pos}
+                </span>
               </div>
             );
           })}
@@ -835,10 +951,14 @@ export default function SnakeLaddersBoard({
               : isAnimatingMove
                 ? isEn ? 'Moving...' : 'গুটি চলছে...'
                 : isMyTurn
-                  ? isEn ? 'Roll Dice' : 'ডাইস চালুন'
-                  : game?.status === 'playing'
-                    ? isEn ? `Guest ${currentTurnSeat}...` : `অতিথি ${currentTurnSeat}...`
-                    : title}
+                  ? isEn
+                    ? game?.pendingMove > 0 ? 'Bonus Roll!' : 'Roll Dice'
+                    : game?.pendingMove > 0 ? 'বোনাস চাল!' : 'ডাইস চালুন'
+                  : winners.includes(mySeat)
+                    ? isEn ? 'Finished!' : 'তুমি জিতেছ!'
+                    : game?.status === 'playing' && currentTurnSeat
+                      ? isEn ? `Guest ${currentTurnSeat}...` : `অতিথি ${currentTurnSeat}...`
+                      : title}
           </span>
         </button>
 
