@@ -15,7 +15,6 @@ const LADDERS = {
   80: 99
 };
 
-// সাপগুলোর সঠিক পজিশন ও সুষম অনুপাত (বোর্ডের বাইরে বের হবে না)
 const SNAKES = {
   51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 15.5, pad: 10, dxOff: -1.5, dyOff: -2 },
   56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 19,   pad: 11, dxOff: 0,    dyOff: -2.5 },
@@ -177,6 +176,17 @@ function Dice3D({ value = 1, rolling = false }) {
   );
 }
 
+function MiniDieOne() {
+  return (
+    <span
+      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border border-[#664423]/50 shadow-sm"
+      style={{ background: 'linear-gradient(145deg, #fffdf9 0%, #efe2cb 100%)' }}
+    >
+      <span className="h-2 w-2 rounded-full bg-[#dc2626]" />
+    </span>
+  );
+}
+
 const rankLabelBn = (rank) => {
   if (rank === 1) return '১ম';
   if (rank === 2) return '২য়';
@@ -204,6 +214,7 @@ export default function SnakeLaddersBoard({
   const [isAnimatingMove, setIsAnimatingMove] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [showRulesModal, setShowRulesModal] = useState(false);
   const [displayDice, setDisplayDice] = useState(game?.lastRoll || 1);
   const [displayPositions, setDisplayPositions] = useState(game?.positions || {});
   const [slideDurations, setSlideDurations] = useState({});
@@ -249,7 +260,6 @@ export default function SnakeLaddersBoard({
     return Array.from(set).sort((a, b) => a - b);
   }, [players, winners, leftPlayers]);
 
-  // যেসব গুটি এখনো বোর্ডের বাইরে (position === 0)
   const waitingSeats = useMemo(() => {
     if (game?.status !== 'playing') return [];
     return allSeats.filter(
@@ -257,7 +267,6 @@ export default function SnakeLaddersBoard({
     );
   }, [allSeats, leftPlayers, winners, displayPositions, game?.status]);
 
-  // যেসব গুটি বোর্ডের ভেতরে (position >= 1)
   const boardSeats = useMemo(() => {
     return allSeats.filter((s) => (displayPositions[s] ?? 0) >= 1);
   }, [allSeats, displayPositions]);
@@ -420,9 +429,20 @@ export default function SnakeLaddersBoard({
     return isEn ? `Guest ${seat}` : `অতিথি ${seat}`;
   };
 
+  const dotsText =
+    displayEvent?.kind === 'triple_one'
+      ? '● ● ●'
+      : displayEvent?.kind === 'bonus_one'
+        ? displayEvent.ones === 2
+          ? '● ● ○'
+          : '● ○ ○'
+        : null;
+
   const eventBanner = (() => {
     const ev = displayEvent;
     if (!ev) return null;
+    if (ev.kind === 'bonus_one' || ev.kind === 'triple_one') return null;
+
     const isMe = ev.seat === mySeat;
     const who = seatLabel(ev.seat);
 
@@ -433,23 +453,9 @@ export default function SnakeLaddersBoard({
           ? `🏆 তুমি ${rankLabelBn(ev.rank)} হয়ে জিতেছ!`
           : `🏆 ${who} ${rankLabelBn(ev.rank)} হয়ে জিতেছেন!`;
     }
-    if (ev.kind === 'triple_one') {
-      return isEn
-        ? `❌ Three 1s! ${who}'s turn forfeited`
-        : isMe
-          ? `❌ পরপর তিনবার ১! তোমার চাল বাতিল`
-          : `❌ পরপর তিনবার ১! ${who}-এর চাল বাতিল`;
-    }
-    if (ev.kind === 'bonus_one') {
-      return isEn
-        ? `🎯 ${who} rolled 1! Bonus turn (saved: ${ev.pending})`
-        : isMe
-          ? `🎯 তুমি ১ পেলে! বোনাস চাল (জমে আছে: ${ev.pending})`
-          : `🎯 ${who} ১ পেলেন! বোনাস চাল (জমে আছে: ${ev.pending})`;
-    }
     if (ev.kind === 'need_one') {
       return isEn
-        ? `${who} rolled ${ev.roll} (needs 1 to enter)`
+        ? `${who} rolled ${ev.roll} (needs 1 to start)`
         : isMe
           ? `তুমি ${ev.roll} পেলে (শুরু করতে ১ লাগবে)`
           : `${who} ${ev.roll} পেলেন (শুরু করতে ১ লাগবে)`;
@@ -514,8 +520,8 @@ export default function SnakeLaddersBoard({
                 <span className={`h-2 w-2 rounded-full ${FIXED_SEAT_STYLES[currentTurnSeat]?.bg || 'bg-[#d98b3c]'}`} />
                 {isMyTurn
                   ? isEn
-                    ? game?.pendingMove > 0 ? `Your Bonus Turn (+${game.pendingMove})` : 'Your Turn'
-                    : game?.pendingMove > 0 ? `তোমার বোনাস চাল (+${game.pendingMove})` : 'তোমার চাল'
+                    ? game?.pendingMove > 0 ? 'Your Bonus Turn' : 'Your Turn'
+                    : game?.pendingMove > 0 ? 'তোমার বোনাস চাল' : 'তোমার চাল'
                   : isEn
                     ? `Guest ${currentTurnSeat} Turn`
                     : `অতিথি ${currentTurnSeat}-এর চাল`}
@@ -528,6 +534,18 @@ export default function SnakeLaddersBoard({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowRulesModal(true)}
+            className={`flex h-8 w-8 items-center justify-center rounded-full border border-current/15 transition hover:bg-black/15 active:scale-95 ${t.muted}`}
+            title={isEn ? 'Rules' : 'খেলার নিয়ম'}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+          </button>
           <button
             type="button"
             onClick={() => setSoundMuted((m) => !m)}
@@ -559,11 +577,23 @@ export default function SnakeLaddersBoard({
         </div>
       </div>
 
-      {/* অস্থায়ী টোস্ট / ইভেন্ট ব্যানার */}
+      {/* অস্থায়ী টোস্ট / ● ○ ○ ডট / ইভেন্ট ব্যানার */}
       <div className="relative flex min-h-[28px] items-center justify-center px-3 pt-1">
         {toastText ? (
           <div className={`rounded-full border border-[#d98b3c]/50 px-3 py-0.5 text-[11px] font-medium shadow-md ${t.optionActive}`}>
             {toastText}
+          </div>
+        ) : dotsText ? (
+          <div
+            className={`rounded-full px-3.5 py-0.5 text-[12px] font-bold tracking-[0.25em] ${
+              displayEvent?.kind === 'triple_one'
+                ? 'bg-red-500/20 text-red-400 border border-red-400/40'
+                : displayEvent?.ones === 2
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                  : t.sysChip
+            }`}
+          >
+            {dotsText}
           </div>
         ) : eventBanner ? (
           <div className={`rounded-full px-3 py-0.5 text-[11px] font-medium ${t.sysChip}`}>
@@ -763,6 +793,11 @@ export default function SnakeLaddersBoard({
                   {isEn ? 'Waiting for at least 1 more guest...' : 'আরও কমপক্ষে ১ জন যোগ দিলে শুরু করা যাবে...'}
                 </p>
               )}
+              <p className="mt-3 text-[10.5px] text-white/75">
+                {isEn
+                  ? 'Roll 1 to start · 1 gives a bonus roll · three 1s cancel the turn'
+                  : 'শুরু করতে ১ তুলুন · ১ উঠলে বোনাস চাল · পরপর তিনবার ১ উঠলে বাতিল'}
+              </p>
             </div>
           )}
 
@@ -814,6 +849,63 @@ export default function SnakeLaddersBoard({
             </div>
           )}
 
+          {/* খেলার নিয়ম পপ-আপ */}
+          {showRulesModal && (
+            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/82 p-5 text-center text-white backdrop-blur-[2px]">
+              <h3 className="text-base font-bold text-[#e5a663]">
+                {isEn ? 'How to Play' : 'খেলার নিয়ম'}
+              </h3>
+
+              <div className="mt-3 flex w-full max-w-[268px] flex-col gap-2.5 text-left text-[11.5px] leading-relaxed text-white/90">
+                <div className="flex items-center gap-2.5 rounded-lg bg-white/8 px-3 py-2">
+                  <MiniDieOne />
+                  <span>
+                    {isEn
+                      ? 'To enter the board, roll a 1 first.'
+                      : 'খেলা শুরু করে বোর্ডে ঢুকতে প্রথমে ১ তুলতে হবে।'}
+                  </span>
+                </div>
+
+                <div className="rounded-lg bg-white/8 px-3 py-2">
+                  <div className="mb-1 flex items-center gap-2">
+                    <MiniDieOne />
+                    <span className="text-xs font-bold tracking-[0.2em] text-[#e5a663]">● ○ ○</span>
+                  </div>
+                  <p>
+                    {isEn
+                      ? 'Whenever you roll a 1, these dots show up. It means you get a bonus roll and your 1 is saved.'
+                      : 'যখনই ১ উঠবে, স্ক্রিনে এই ডটগুলো ভাসবে। এর মানে তুমি বোনাস চাল পাচ্ছো আর ১টা জমে থাকছে।'}
+                  </p>
+                </div>
+
+                <div className="rounded-lg bg-white/8 px-3 py-2">
+                  <div className="mb-1 flex items-center gap-2">
+                    <span className="text-xs font-bold tracking-[0.2em] text-red-400">● ● ●</span>
+                  </div>
+                  <p>
+                    {isEn
+                      ? 'If all three dots fill up with three 1s in a row, that whole turn gets canceled.'
+                      : 'পরপর তিনবার ১ উঠে তিনটা ডটই ভরে গেলে ওই চালটা বাতিল হয়ে যাবে।'}
+                  </p>
+                </div>
+
+                <p className="px-1 text-[11px] text-white/75">
+                  {isEn
+                    ? 'With 3 or 4 players, the game goes on until 1st, 2nd, and 3rd place are decided.'
+                    : '৩ বা ৪ জন খেললে ১ম, ২য় ও ৩য় হওয়া পর্যন্ত খেলা চলতে থাকবে।'}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowRulesModal(false)}
+                className="mt-4 rounded-full bg-[#d98b3c] px-6 py-2 text-xs font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
+              >
+                {isEn ? 'Got it' : 'বুঝেছি'}
+              </button>
+            </div>
+          )}
+
           {/* খেলা থেকে বের হওয়ার কনফার্মেশন পপ-আপ */}
           {showExitConfirm && (
             <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/72 p-5 text-center text-white backdrop-blur-[2px]">
@@ -852,7 +944,7 @@ export default function SnakeLaddersBoard({
           )}
         </div>
 
-        {/* বোর্ডের নিচে গুটি রাখার ট্রে (কেবল যাদের ১ ওঠেনি তারা দেখাবে) */}
+        {/* বোর্ডের নিচে গুটি রাখার ট্রে */}
         {waitingSeats.length > 0 && (
           <div className="mt-2 flex items-center gap-2 rounded-lg border border-[#6b4f35]/55 bg-gradient-to-b from-[#4a311d] to-[#342213] px-3 py-1.5 shadow-md">
             <span className="text-[11px] font-medium text-[#f1e4d0]">
