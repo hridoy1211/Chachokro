@@ -3516,35 +3516,6 @@ export default function ChaChokroPage() {
               openRefillDrawer();
             }}
           />
-        )}{activeGame && showGameOverlay && (
-          <SnakeLaddersBoard
-            game={activeGame}
-            mySeat={me?.seat}
-            lang={lang}
-            theme={theme}
-            t={t}
-            unreadCount={gameUnreadCount}
-            toastText={gameToast}
-            onRoll={() => socketRef.current?.emit('game_roll')}
-            onStart={() => socketRef.current?.emit('game_start')}
-            onRematch={() => socketRef.current?.emit('game_rematch')}
-            onClose={() => {
-              if (activeGame.status === 'playing' || activeGame.status === 'lobby') {
-                socketRef.current?.emit('game_leave', { closeAll: false });
-              } else {
-                socketRef.current?.emit('game_leave', { closeAll: true });
-              }
-              setShowGameOverlay(false);
-            }}
-            onOpenChat={() => {
-              setShowGameOverlay(false);
-              setGameUnreadCount(0);
-            }}
-            onOpenTeaDrawer={() => {
-              setShowGameOverlay(false);
-              openRefillDrawer();
-            }}
-          />
         )}
 
         {/* Facebook Lite স্টাইল অ্যাকশন ও রিঅ্যাকশন বটম-শিট (চ্যাট কার্ডের ভেতরে) */}
