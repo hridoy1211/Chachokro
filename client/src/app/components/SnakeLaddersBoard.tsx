@@ -21,7 +21,7 @@ const SNAKES = {
   56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 19,   pad: 11, dxOff: 0,    dyOff: -2.5 },
   62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 15,   pad: 6,  dxOff: 0,    dyOff: -1 },
   92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 17.5, pad: 6,  dxOff: 0,    dyOff: -1.5 },
-  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 20,   pad: 10, dxOff: -0.6, dyOff: -2.5 }
+  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 20,   pad: 10, dxOff: -1.8, dyOff: -2.8 }
 };
 
 const FIXED_SEAT_STYLES = {

@@ -1459,6 +1459,16 @@ export default function ChaChokroPage() {
       if (!gameState) {
         setShowGameOverlay(false);
         setGameUnreadCount(0);
+      } else if (gameState.status === 'playing') {
+        const mySession = getSavedSession();
+        const mySeatNow = mySession?.seat;
+        const isInGame =
+          mySeatNow &&
+          ((gameState.players || []).includes(mySeatNow) ||
+            (gameState.winners || []).includes(mySeatNow));
+        if (isInGame) {
+          setShowGameOverlay(true);
+        }
       }
     });
 
@@ -3182,7 +3192,9 @@ export default function ChaChokroPage() {
         {showActionDrawer && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`mx-3 mb-2 rounded-2xl border p-3 shadow-xl ${t.menuBg}`}
+            className={`mx-3 mb-2 rounded-2xl border p-3 shadow-xl ${
+              showGameOverlay ? 'absolute bottom-14 left-0 right-0 z-50' : ''
+            } ${t.menuBg}`}
           >
             {drawerView === 'menu' ? (
               <div className="grid grid-cols-2 gap-2">
@@ -3476,6 +3488,35 @@ export default function ChaChokroPage() {
         )}
 
         {activeGame && showGameOverlay && (
+          <SnakeLaddersBoard
+            game={activeGame}
+            mySeat={me?.seat}
+            lang={lang}
+            theme={theme}
+            t={t}
+            unreadCount={gameUnreadCount}
+            toastText={gameToast}
+            refillNeeded={teaFinished}
+            onRoll={() => socketRef.current?.emit('game_roll')}
+            onStart={() => socketRef.current?.emit('game_start')}
+            onRematch={() => socketRef.current?.emit('game_rematch')}
+            onClose={() => {
+              if (activeGame.status === 'playing' || activeGame.status === 'lobby') {
+                socketRef.current?.emit('game_leave', { closeAll: false });
+              } else {
+                socketRef.current?.emit('game_leave', { closeAll: true });
+              }
+              setShowGameOverlay(false);
+            }}
+            onOpenChat={() => {
+              setShowGameOverlay(false);
+              setGameUnreadCount(0);
+            }}
+            onOpenTeaDrawer={() => {
+              openRefillDrawer();
+            }}
+          />
+        )}{activeGame && showGameOverlay && (
           <SnakeLaddersBoard
             game={activeGame}
             mySeat={me?.seat}
