@@ -15,7 +15,6 @@ const LADDERS = {
   80: 99
 };
 
-// ৯৮→৮ সাপের মাথা স্পষ্টভাবে ৯৮-এ এবং লেজ ঠিক ৮-এর ঘরে রাখতে অ্যাডজাস্ট করা
 const SNAKES = {
   51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 15.5, pad: 10, dxOff: -1.5, dyOff: -2 },
   56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 19,   pad: 11, dxOff: 0,    dyOff: -2.5 },
@@ -26,28 +25,24 @@ const SNAKES = {
 
 const FIXED_SEAT_STYLES = {
   1: {
-    nameBn: 'লাল', nameEn: 'Red',
     bg: 'bg-[#dc2626]',
     grad: 'radial-gradient(circle at 32% 30%, #ff7b7b 0%, #dc2626 55%, #7f1d1d 100%)',
     ring: 'ring-[#f87171]',
     text: 'text-[#f87171]'
   },
   2: {
-    nameBn: 'সবুজ', nameEn: 'Green',
     bg: 'bg-[#16a34a]',
     grad: 'radial-gradient(circle at 32% 30%, #6ee7b7 0%, #16a34a 55%, #14532d 100%)',
     ring: 'ring-[#4ade80]',
     text: 'text-[#4ade80]'
   },
   3: {
-    nameBn: 'নীল', nameEn: 'Blue',
     bg: 'bg-[#2563eb]',
     grad: 'radial-gradient(circle at 32% 30%, #93c5fd 0%, #2563eb 55%, #1e3a8a 100%)',
     ring: 'ring-[#60a5fa]',
     text: 'text-[#60a5fa]'
   },
   4: {
-    nameBn: 'হলুদ', nameEn: 'Yellow',
     bg: 'bg-[#ca8a04]',
     grad: 'radial-gradient(circle at 32% 30%, #fef08a 0%, #eab308 55%, #854d0e 100%)',
     ring: 'ring-[#facc15]',
@@ -162,6 +157,7 @@ function Dice3D({ value = 1, rolling = false }) {
           width: '100%',
           height: '100%',
           transformStyle: 'preserve-3d',
+          willChange: 'transform',
           transition: rolling ? 'none' : 'transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)',
           transform: rolling ? undefined : FACE_ROTATION[safeVal]
         }}
@@ -190,8 +186,8 @@ function MiniDieOne() {
 
 const rankLabelBn = (rank) => {
   if (rank === 1) return '১ম';
-  if (rank === 2) return '২য়';
-  if (rank === 3) return '৩য়';
+  if (rank === 2) return '২য়';
+  if (rank === 3) return '৩য়';
   return `${rank}র্থ`;
 };
 
@@ -464,8 +460,8 @@ export default function SnakeLaddersBoard({
       return isEn
         ? `🏆 ${who} finished #${ev.rank}!`
         : isMe
-          ? `🏆 তুমি ${rankLabelBn(ev.rank)} হয়ে জিতেছ!`
-          : `🏆 ${who} ${rankLabelBn(ev.rank)} হয়ে জিতেছেন!`;
+          ? `🏆 তুমি ${rankLabelBn(ev.rank)} হয়ে জিতেছ!`
+          : `🏆 ${who} ${rankLabelBn(ev.rank)} হয়ে জিতেছেন!`;
     }
     if (ev.kind === 'need_one') {
       return isEn
@@ -477,8 +473,8 @@ export default function SnakeLaddersBoard({
     if (ev.kind === 'ladder') {
       if (isEn) return `🪜 ${who} climbed ${ev.mid} → ${ev.to}!`;
       return isMe
-        ? `🪜 তুমি মই বেয়ে ${ev.mid} থেকে ${ev.to}-এ উঠলে!`
-        : `🪜 ${who} মই বেয়ে ${ev.mid} থেকে ${ev.to}-এ উঠলেন!`;
+        ? `🪜 তুমি মই বেয়ে ${ev.mid} থেকে ${ev.to}-এ উঠলে!`
+        : `🪜 ${who} মই বেয়ে ${ev.mid} থেকে ${ev.to}-এ উঠলেন!`;
     }
     if (ev.kind === 'snake') {
       if (isEn) return `🐍 ${who} bit by snake ${ev.mid} → ${ev.to}!`;
@@ -501,8 +497,8 @@ export default function SnakeLaddersBoard({
     const moveVal = ev.totalMove || ev.roll;
     if (isEn) return `${who} moved ${moveVal} → ${ev.to}`;
     return isMe
-      ? `তুমি ${moveVal} ঘর এগিয়ে ${ev.to}-এ গেলে`
-      : `${who} ${moveVal} ঘর এগিয়ে ${ev.to}-এ গেলেন`;
+      ? `তুমি ${moveVal} ঘর এগিয়ে ${ev.to}-এ গেলে`
+      : `${who} ${moveVal} ঘর এগিয়ে ${ev.to}-এ গেলেন`;
   })();
 
   const isLight = theme === 'light';
@@ -513,9 +509,9 @@ export default function SnakeLaddersBoard({
       <style jsx global>{`
         @keyframes slDiceTumble {
           0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1); }
-          20%  { transform: rotateX(210deg) rotateY(150deg) rotateZ(60deg) scale(1.12); }
-          45%  { transform: rotateX(480deg) rotateY(330deg) rotateZ(150deg) scale(1.06); }
-          70%  { transform: rotateX(780deg) rotateY(540deg) rotateZ(240deg) scale(1.12); }
+          20%  { transform: rotateX(210deg) rotateY(150deg) rotateZ(60deg) scale(1.1); }
+          45%  { transform: rotateX(480deg) rotateY(330deg) rotateZ(150deg) scale(1.05); }
+          70%  { transform: rotateX(780deg) rotateY(540deg) rotateZ(240deg) scale(1.1); }
           100% { transform: rotateX(1080deg) rotateY(720deg) rotateZ(360deg) scale(1); }
         }
         .sl-dice-tumble {
@@ -551,12 +547,12 @@ export default function SnakeLaddersBoard({
           <button
             type="button"
             onClick={() => setShowRulesModal((prev) => !prev)}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-95 ${
+            className={`flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border transition active:scale-95 ${
               showRulesModal
                 ? 'border-[#e5a663] bg-[#e5a663]/20 text-[#e5a663]'
                 : `border-current/15 hover:bg-black/15 ${t.muted}`
             }`}
-            title={isEn ? 'Rules' : 'খেলার নিয়ম'}
+            title={isEn ? 'Rules' : 'খেলার নিয়ম'}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
               <circle cx="12" cy="12" r="10" />
@@ -567,7 +563,7 @@ export default function SnakeLaddersBoard({
           <button
             type="button"
             onClick={() => setSoundMuted((m) => !m)}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border border-current/15 transition hover:bg-black/15 active:scale-95 ${t.muted}`}
+            className={`flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border border-current/15 transition hover:bg-black/15 active:scale-95 ${t.muted}`}
             title={soundMuted ? (isEn ? 'Unmute Sound' : 'সাউন্ড চালু করুন') : (isEn ? 'Mute Sound' : 'সাউন্ড বন্ধ করুন')}
           >
             {soundMuted ? (
@@ -587,7 +583,7 @@ export default function SnakeLaddersBoard({
           <button
             type="button"
             onClick={handleCloseClick}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border border-current/15 text-xs transition hover:bg-black/15 active:scale-95 ${t.muted}`}
+            className={`flex h-8 w-8 touch-manipulation items-center justify-center rounded-full border border-current/15 text-xs transition hover:bg-black/15 active:scale-95 ${t.muted}`}
             aria-label="Close game"
           >
             ✕
@@ -595,7 +591,7 @@ export default function SnakeLaddersBoard({
         </div>
       </div>
 
-      {/* অস্থায়ী টোস্ট (চা অর্ডার/সিস্টেম) / ● ○ ○ ডট / ইভেন্ট ব্যানার */}
+      {/* অস্থায়ী টোস্ট (চা অর্ডার/সিস্টেম) / ● ○ ○ ডট / ইভেন্ট ব্যানার */}
       <div className="relative flex min-h-[30px] items-center justify-center px-3 pt-1.5">
         {toastText ? (
           <div className={`rounded-full border border-[#d98b3c]/50 px-3 py-0.5 text-[11px] font-medium shadow-md ${t.optionActive}`}>
@@ -620,7 +616,7 @@ export default function SnakeLaddersBoard({
         ) : null}
       </div>
 
-      {/* মূল বোর্ড এরিয়া — সবসময় পুরো বর্গাকার (aspect-square) */}
+      {/* মূল বোর্ড এরিয়া — সবসময় পুরো বর্গাকার (aspect-square) */}
       <div className="flex flex-1 flex-col items-center justify-center px-2.5 py-2 overflow-hidden">
         <div
           className={`relative aspect-square w-full max-w-[392px] overflow-hidden rounded-xl border-[5px] shadow-[0_14px_35px_rgba(0,0,0,0.45)] ${
@@ -629,7 +625,7 @@ export default function SnakeLaddersBoard({
               : 'border-[#5a3a21] bg-[#2a1f16]'
           }`}
         >
-          {/* লেয়ার ১: ১০×১০ ভিন্টেজ ঘর */}
+          {/* লেয়ার ১: ১০×১০ ভিন্টেজ ঘর */}
           <div className="grid h-full w-full grid-cols-10 grid-rows-10">
             {gridCells.map((num, idx) => {
               const row = Math.floor(idx / 10);
@@ -652,7 +648,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও সাপ */}
+          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও সাপ (মোবাইল পারফরম্যান্সের জন্য ভারী drop-shadow বাদ) */}
           <div className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden">
             {Object.entries(LADDERS).map(([fromStr, toNum]) => {
               const a = getCellCenterPct(Number(fromStr));
@@ -677,8 +673,7 @@ export default function SnakeLaddersBoard({
                     height: `${len + 3.5}%`,
                     width: '7.2%',
                     objectFit: 'fill',
-                    transform: `translate(-50%, -50%) rotate(${angle}deg)`,
-                    filter: 'drop-shadow(1px 2px 2px rgba(0,0,0,0.32))',
+                    transform: `translate3d(-50%, -50%, 0) rotate(${angle}deg)`,
                     opacity: 0.92
                   }}
                 />
@@ -708,8 +703,7 @@ export default function SnakeLaddersBoard({
                     height: `${len + (cfg.pad || 8)}%`,
                     width: `${cfg.wPct}%`,
                     objectFit: 'fill',
-                    transform: `translate(-50%, -50%) rotate(${angle}deg)${cfg.flip ? ' scaleX(-1)' : ''}`,
-                    filter: 'drop-shadow(1px 2px 3px rgba(0,0,0,0.35))',
+                    transform: `translate3d(-50%, -50%, 0) rotate(${angle}deg)${cfg.flip ? ' scaleX(-1)' : ''}`,
                     opacity: 0.95
                   }}
                 />
@@ -717,7 +711,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ৩: কাঠের ওপর খোদাই করা নাম্বার */}
+          {/* লেয়ার ৩: কাঠের ওপর খোদাই করা নাম্বার */}
           <div className="pointer-events-none absolute inset-0 z-20 grid h-full w-full grid-cols-10 grid-rows-10">
             {gridCells.map((num) => {
               const isFinish = num === 100;
@@ -740,7 +734,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ৪: বোর্ডের ভেতরের গুটি */}
+          {/* লেয়ার ৪: বোর্ডের ভেতরের গুটি (GPU accelerated transform: translate3d) */}
           <div className="pointer-events-none absolute inset-0 z-30">
             {boardSeats.map((seat) => {
               const isLeft = leftPlayers.includes(seat);
@@ -753,29 +747,42 @@ export default function SnakeLaddersBoard({
               const dur = slideDurations[seat] || 800;
               const multi = slot.total > 1;
               const rankIdx = winners.indexOf(seat);
+              const targetX = (center.x + ox) * 10;
+              const targetY = (center.y + oy) * 10;
 
               return (
                 <span
                   key={`pawn_${seat}`}
                   style={{
                     position: 'absolute',
-                    left: `${center.x + ox}%`,
-                    top: `${center.y + oy}%`,
-                    transform: 'translate(-50%, -50%)',
-                    background: st.grad,
+                    left: 0,
+                    top: 0,
+                    width: '10%',
+                    height: '10%',
+                    transform: `translate3d(${targetX - 50}%, ${targetY - 50}%, 0)`,
+                    willChange: 'transform',
                     opacity: isLeft ? 0.35 : 1,
-                    filter: isLeft ? 'grayscale(0.95)' : 'none',
-                    transition: `left ${dur}ms cubic-bezier(0.25, 0.82, 0.25, 1), top ${dur}ms cubic-bezier(0.25, 0.82, 0.25, 1), opacity 0.3s ease`
+                    transition: `transform ${dur}ms cubic-bezier(0.25, 0.82, 0.25, 1), opacity 0.3s ease`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
                   }}
-                  className={`${
-                    multi
-                      ? 'h-4 w-4 text-[7.5px] border'
-                      : 'h-5.5 w-5.5 sm:h-6 sm:w-6 text-[10px] border-[1.5px]'
-                  } flex items-center justify-center rounded-full border-white/95 font-bold text-white shadow-[0_3px_7px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.55)] ${
-                    isMine && !isLeft ? 'ring-2 ring-[#fef08a]/95 z-10' : ''
-                  }`}
                 >
-                  {rankIdx !== -1 ? '🏆' : isMine ? '★' : seat}
+                  <span
+                    style={{
+                      background: st.grad,
+                      filter: isLeft ? 'grayscale(0.95)' : 'none'
+                    }}
+                    className={`${
+                      multi
+                        ? 'h-4 w-4 text-[7.5px] border'
+                        : 'h-5.5 w-5.5 sm:h-6 sm:w-6 text-[10px] border-[1.5px]'
+                    } flex items-center justify-center rounded-full border-white/95 font-bold text-white shadow-[0_3px_7px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.55)] ${
+                      isMine && !isLeft ? 'ring-2 ring-[#fef08a]/95 z-10' : ''
+                    }`}
+                  >
+                    {rankIdx !== -1 ? '🏆' : isMine ? '★' : seat}
+                  </span>
                 </span>
               );
             })}
@@ -789,7 +796,7 @@ export default function SnakeLaddersBoard({
               <p className="mt-1 text-xs text-white/80">
                 {isEn
                   ? `${players.length} / 4 players joined`
-                  : `${players.length} / ৪ জন যোগ দিয়েছেন`}
+                  : `${players.length} / ৪ জন যোগ দিয়েছেন`}
               </p>
               <div className="my-3 flex flex-wrap justify-center gap-1.5">
                 {players.map((s) => (
@@ -802,7 +809,7 @@ export default function SnakeLaddersBoard({
                 <button
                   type="button"
                   onClick={onStart}
-                  className="rounded-full bg-[#d98b3c] px-6 py-2.5 text-xs font-bold text-[#110d0a] shadow-lg transition hover:bg-[#e59a4d] active:scale-95"
+                  className="touch-manipulation rounded-full bg-[#d98b3c] px-6 py-2.5 text-xs font-bold text-[#110d0a] shadow-lg transition hover:bg-[#e59a4d] active:scale-95"
                 >
                   {isEn ? 'Start Game' : 'খেলা শুরু করুন'}
                 </button>
@@ -852,14 +859,14 @@ export default function SnakeLaddersBoard({
                 <button
                   type="button"
                   onClick={onRematch}
-                  className="rounded-full bg-[#d98b3c] px-5 py-2 text-xs font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
+                  className="touch-manipulation rounded-full bg-[#d98b3c] px-5 py-2 text-xs font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
                 >
                   {isEn ? 'Play Again' : 'আরেকবার খেলুন'}
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full border border-white/25 bg-white/10 px-5 py-2 text-xs font-semibold text-white transition hover:bg-white/20 active:scale-95"
+                  className="touch-manipulation rounded-full border border-white/25 bg-white/10 px-5 py-2 text-xs font-semibold text-white transition hover:bg-white/20 active:scale-95"
                 >
                   {isEn ? 'Close' : 'বন্ধ করুন'}
                 </button>
@@ -867,7 +874,7 @@ export default function SnakeLaddersBoard({
             </div>
           )}
 
-          {/* খেলা থেকে বের হওয়ার কনফার্মেশন পপ-আপ */}
+          {/* খেলা থেকে বের হওয়ার কনফার্মেশন পপ-আপ */}
           {showExitConfirm && (
             <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/78 p-5 text-center text-white">
               <div className="rounded-2xl border border-[#6b4f35]/70 bg-[#221710] p-5 shadow-2xl">
@@ -878,18 +885,18 @@ export default function SnakeLaddersBoard({
                   {players.length <= 2
                     ? isEn
                       ? 'Only 2 players are left, so leaving will end the game.'
-                      : 'মাত্র ২ জন খেলছেন, তাই বের হলে খেলা শেষ হয়ে যাবে।'
+                      : 'মাত্র ২ জন খেলছেন, তাই বের হলে খেলা শেষ হয়ে যাবে।'
                     : isEn
                       ? 'Others will keep playing and your pawn will stay faded.'
-                      : 'বাকিদের খেলা চলতে থাকবে এবং তোমার গুটি হালকা হয়ে থাকবে।'}
+                      : 'বাকিদের খেলা চলতে থাকবে এবং তোমার গুটি হালকা হয়ে থাকবে।'}
                 </p>
                 <div className="mt-4 flex justify-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => setShowExitConfirm(false)}
-                    className="rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20 active:scale-95"
+                    className="touch-manipulation rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20 active:scale-95"
                   >
-                    {isEn ? 'Stay' : 'খেলায় থাকুন'}
+                    {isEn ? 'Stay' : 'খেলায় থাকুন'}
                   </button>
                   <button
                     type="button"
@@ -897,7 +904,7 @@ export default function SnakeLaddersBoard({
                       setShowExitConfirm(false);
                       onClose();
                     }}
-                    className="rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-500 active:scale-95"
+                    className="touch-manipulation rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-500 active:scale-95"
                   >
                     {isEn ? 'Leave' : 'বের হন'}
                   </button>
@@ -907,7 +914,7 @@ export default function SnakeLaddersBoard({
           )}
         </div>
 
-        {/* ৪ খেলোয়াড়ের স্ট্যাটাস পিল — বাইরে থাকলে '· বাইরে' দেখাবে */}
+        {/* ৪ খেলোয়াড়ের স্ট্যাটাস পিল — বাইরে থাকলে '· বাইরে' দেখাবে */}
         <div className="mt-2.5 flex w-full max-w-[392px] flex-wrap items-center justify-center gap-1.5">
           {allSeats.map((seat) => {
             const isLeft = leftPlayers.includes(seat);
@@ -954,7 +961,7 @@ export default function SnakeLaddersBoard({
         <button
           type="button"
           onClick={onOpenTeaDrawer}
-          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+          className={`relative flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
           title={isEn ? 'Tea & Snacks' : 'চা ও টা'}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
@@ -970,7 +977,7 @@ export default function SnakeLaddersBoard({
           type="button"
           disabled={!isMyTurn}
           onClick={handleRollClick}
-          className={`flex h-12 flex-1 items-center justify-center gap-3.5 rounded-full px-4 text-sm font-bold transition active:scale-[0.98] ${
+          className={`flex h-12 flex-1 touch-manipulation items-center justify-center gap-3.5 rounded-full px-4 text-sm font-bold transition active:scale-[0.98] ${
             isMyTurn
               ? 'bg-[#d98b3c] text-[#110d0a] shadow-[0_4px_18px_rgba(217,139,60,0.4)] hover:bg-[#e59a4d]'
               : `${t.inputBg} ${t.muted} opacity-85 cursor-not-allowed`
@@ -997,7 +1004,7 @@ export default function SnakeLaddersBoard({
         <button
           type="button"
           onClick={onOpenChat}
-          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+          className={`relative flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
           title={isEn ? 'Chat' : 'চ্যাট'}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
@@ -1011,7 +1018,7 @@ export default function SnakeLaddersBoard({
         </button>
       </div>
 
-      {/* খেলার নিয়ম পপ-আপ — পুরো গেম স্ক্রিন জুড়ে ও ক্লিন সলিড ডিজাইন */}
+      {/* খেলার নিয়ম পপ-আপ — পুরো গেম স্ক্রিন জুড়ে ও ক্লিন সলিড ডিজাইন */}
       {showRulesModal && (
         <div
           className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#18110c] p-5 text-white"
@@ -1020,7 +1027,7 @@ export default function SnakeLaddersBoard({
           <button
             type="button"
             onClick={() => setShowRulesModal(false)}
-            className="absolute top-3.5 right-3.5 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-sm text-white/80 transition hover:bg-white/15 hover:text-white active:scale-95"
+            className="touch-manipulation absolute top-3.5 right-3.5 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-sm text-white/80 transition hover:bg-white/15 hover:text-white active:scale-95"
             aria-label="Close rules"
           >
             ✕
@@ -1031,7 +1038,7 @@ export default function SnakeLaddersBoard({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-center text-lg font-bold text-[#e5a663]">
-              {isEn ? 'How to Play' : 'খেলার নিয়ম'}
+              {isEn ? 'How to Play' : 'খেলার নিয়ম'}
             </h3>
 
             <div className="flex items-center gap-3 rounded-xl border border-[#5a3a21]/60 bg-[#241912] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#f5ede0]">
@@ -1062,20 +1069,20 @@ export default function SnakeLaddersBoard({
               <p>
                 {isEn
                   ? 'If all three dots fill up with three 1s in a row, that whole turn gets canceled.'
-                  : 'পরপর তিনবার ১ উঠে তিনটা ডটই ভরে গেলে ওই চালটা বাতিল হয়ে যাবে।'}
+                  : 'পরপর তিনবার ১ উঠে তিনটা ডটই ভরে গেলে ওই চালটা বাতিল হয়ে যাবে।'}
               </p>
             </div>
 
             <p className="px-1 text-center text-[11px] text-[#cbbca8]">
               {isEn
                 ? 'With 3 or 4 players, the game goes on for 1st, 2nd, and 3rd place.'
-                : '৩ বা ৪ জন খেললে ১ম, ২য় ও ৩য় হওয়া পর্যন্ত খেলা চলতে থাকবে।'}
+                : '৩ বা ৪ জন খেললে ১ম, ২য় ও ৩য় হওয়া পর্যন্ত খেলা চলতে থাকবে।'}
             </p>
 
             <button
               type="button"
               onClick={() => setShowRulesModal(false)}
-              className="mt-1 w-full rounded-full bg-[#d98b3c] py-2.5 text-sm font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
+              className="touch-manipulation mt-1 w-full rounded-full bg-[#d98b3c] py-2.5 text-sm font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
             >
               {isEn ? 'Got it' : 'বুঝেছি'}
             </button>
