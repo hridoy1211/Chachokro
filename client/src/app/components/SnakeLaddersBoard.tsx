@@ -207,7 +207,7 @@ export default function SnakeLaddersBoard({
   onOpenChat,
   onOpenTeaDrawer
 }) {
-  const [secondsLeft, setSecondsLeft] = useState(30);
+  const [secondsLeft, setSecondsLeft] = useState(45);
   const [isRolling, setIsRolling] = useState(false);
   const [isAnimatingMove, setIsAnimatingMove] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
@@ -517,6 +517,26 @@ export default function SnakeLaddersBoard({
         .sl-dice-tumble {
           animation: slDiceTumble 1.5s cubic-bezier(0.28, 0.08, 0.22, 1) forwards;
         }
+        @keyframes slPulseWarn {
+          0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+          50%      { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+        }
+        .sl-turn-urgent {
+          animation: slPulseWarn 0.9s ease-in-out infinite;
+        }
+        @keyframes slConfettiFall {
+          0%   { transform: translateY(-10px) rotate(0deg); opacity: 1; }
+          100% { transform: translateY(340px) rotate(540deg); opacity: 0; }
+        }
+        .sl-confetti-piece {
+          position: absolute;
+          top: -8px;
+          width: 7px;
+          height: 11px;
+          border-radius: 2px;
+          animation: slConfettiFall 2.2s linear forwards;
+          pointer-events: none;
+        }
       `}</style>
 
       {/* টপ বার */}
@@ -648,7 +668,7 @@ export default function SnakeLaddersBoard({
             })}
           </div>
 
-          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও সাপ (মোবাইল পারফরম্যান্সের জন্য ভারী drop-shadow বাদ) */}
+          {/* লেয়ার ২: ট্রান্সপারেন্ট PNG মই ও সাপ */}
           <div className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden">
             {Object.entries(LADDERS).map(([fromStr, toNum]) => {
               const a = getCellCenterPct(Number(fromStr));
@@ -826,9 +846,22 @@ export default function SnakeLaddersBoard({
             </div>
           )}
 
-          {/* খেলা শেষ ফাইনাল লিডারবোর্ড ওভারলে */}
+          {/* খেলা শেষ ফাইনাল লিডারবোর্ড ওভারলে + কনফেটি */}
           {showEndedOverlay && (
             <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/82 p-5 text-center text-white">
+              <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                {['#f59e0b', '#ef4444', '#22c55e', '#3b82f6', '#eab308', '#ec4899', '#a855f7', '#14b8a6'].map((color, i) => (
+                  <span
+                    key={i}
+                    className="sl-confetti-piece"
+                    style={{
+                      left: `${8 + i * 11.5}%`,
+                      backgroundColor: color,
+                      animationDelay: `${(i % 4) * 0.18}s`
+                    }}
+                  />
+                ))}
+              </div>
               <div className="mb-1.5 text-4xl">🏆</div>
               <h3 className="text-lg font-bold text-[#e5a663]">
                 {isEn ? 'Game Over!' : 'খেলা শেষ!'}
@@ -979,7 +1012,9 @@ export default function SnakeLaddersBoard({
           onClick={handleRollClick}
           className={`flex h-12 flex-1 touch-manipulation items-center justify-center gap-3.5 rounded-full px-4 text-sm font-bold transition active:scale-[0.98] ${
             isMyTurn
-              ? 'bg-[#d98b3c] text-[#110d0a] shadow-[0_4px_18px_rgba(217,139,60,0.4)] hover:bg-[#e59a4d]'
+              ? `bg-[#d98b3c] text-[#110d0a] shadow-[0_4px_18px_rgba(217,139,60,0.4)] hover:bg-[#e59a4d] ${
+                  secondsLeft <= 5 ? 'sl-turn-urgent ring-2 ring-red-400' : ''
+                }`
               : `${t.inputBg} ${t.muted} opacity-85 cursor-not-allowed`
           }`}
         >

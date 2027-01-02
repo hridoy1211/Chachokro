@@ -1,7 +1,7 @@
 // server/games.js
 const crypto = require('crypto');
 
-const TURN_DURATION_MS = 30000;
+const TURN_DURATION_MS = 45000;
 const DISCONNECT_GRACE_MS = 20000;
 const MIN_PLAYERS = 2;
 
