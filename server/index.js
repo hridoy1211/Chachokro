@@ -16,6 +16,7 @@ const {
   createOrJoinGame,
   startGame,
   executeRoll,
+  executeLudoMove,
   leaveGame,
   scheduleDisconnectLeave,
   cancelDisconnectLeave,
@@ -1140,6 +1141,15 @@ io.on('connection', (socket) => {
     const user = members.find((m) => m.id === socket.id);
     if (!user) return;
     executeRoll(currentTableId, user.seat, io, false);
+  });
+
+  socket.on('game_move_token', ({ tokenIdx } = {}) => {
+    if (!currentTableId || !tables.has(currentTableId)) return;
+    if (isRateLimited('game_roll', 1000, 4)) return;
+    const members = tables.get(currentTableId);
+    const user = members.find((m) => m.id === socket.id);
+    if (!user) return;
+    executeLudoMove(currentTableId, user.seat, Number(tokenIdx), io, false);
   });
 
   socket.on('game_rematch', () => {
