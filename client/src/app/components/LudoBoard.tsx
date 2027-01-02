@@ -13,7 +13,7 @@ const DICE_ROLL_DURATION_MS = 1400;
 const STEP_DELAY_MS = 210;
 const RETURN_STEP_DELAY_MS = 45;
 
-// বোর্ডের মূল ভিনটেজ রঙ অক্ষত রাখা হয়েছে
+// বোর্ডের মূল ভিনটেজ রঙ অক্ষত রাখা হয়েছে
 const SEAT_STYLES = {
   1: {
     nameBn: 'লাল', nameEn: 'Red',
@@ -79,7 +79,7 @@ const BASE_SLOTS_PCT = {
   4: [[14.8, 70.8], [27.5, 70.8], [14.8, 83.5], [27.5, 83.5]]  // হলুদ (বটম-লেফট)
 };
 
-// মাঝখানের হোম ট্রায়াঙ্গেল (শতাংশভিত্তিক)
+// মাঝখানের হোম ট্রায়াঙ্গেল (শতাংশভিত্তিক)
 const HOME_FINISH_PCT = {
   1: [[43.5, 47.0], [43.5, 53.0], [46.5, 50.0], [42.0, 50.0]],
   2: [[47.0, 43.5], [53.0, 43.5], [50.0, 46.5], [50.0, 42.0]],
@@ -277,11 +277,10 @@ export default function LudoBoard({
   const leftPlayers = game?.leftPlayers || [];
   const awaitingMove = Boolean(game?.awaitingMove);
   const movableTokens = game?.movableTokens || [];
-  const pendingRolls = Array.isArray(game?.pendingRolls) ? game.pendingRolls : [];
 
   const isMyTurn =
     game?.status === 'playing' &&
-    currentTurnSeat === mySeat &&
+    Number(currentTurnSeat) === Number(mySeat) &&
     !isRolling &&
     !isAnimatingMove &&
     !awaitingMove &&
@@ -289,7 +288,7 @@ export default function LudoBoard({
 
   const canSelectToken =
     game?.status === 'playing' &&
-    currentTurnSeat === mySeat &&
+    Number(currentTurnSeat) === Number(mySeat) &&
     awaitingMove &&
     !isRolling &&
     !isAnimatingMove;
@@ -346,7 +345,7 @@ export default function LudoBoard({
       return () => clearScheduled();
     }
 
-    // গুটি সরানোর অ্যানিমেশন (ঘর বেয়ে ধাপে ধাপে + কাটা খেলে উল্টো পথে ঘরে ফেরা)
+    // গুটি সরানোর অ্যানিমেশন (ঘর বেয়ে ধাপে ধাপে + কাটা খেলে উল্টো পথে ঘরে ফেরা)
     setDisplayDice(ev.roll || game?.lastRoll || 1);
     setDisplayEvent(ev);
     setIsAnimatingMove(true);
@@ -382,6 +381,9 @@ export default function LudoBoard({
             }
             schedule(() => {
               setDisplayTokens(finalTokens);
+              if (game?.awaitingMove && game?.lastRoll) {
+                setDisplayDice(game.lastRoll);
+              }
               setIsAnimatingMove(false);
             }, (step + 1) * RETURN_STEP_DELAY_MS + 60);
           }, startDelay);
@@ -397,12 +399,15 @@ export default function LudoBoard({
 
       schedule(() => {
         setDisplayTokens(finalTokens);
+        if (game?.awaitingMove && game?.lastRoll) {
+          setDisplayDice(game.lastRoll);
+        }
         setIsAnimatingMove(false);
       }, startDelay + 80);
     };
 
     if (fromPos === -1 && toPos === 0) {
-      // ছক্কা দিয়ে ঘর থেকে বের হওয়া (হালকা মুভমেন্ট)
+      // ছক্কা দিয়ে ঘর থেকে বের হওয়া (হালকা মুভমেন্ট)
       setDisplayTokens((prev) => {
         const next = cloneTokensMap(prev);
         if (!next[moverSeat]) next[moverSeat] = [-1, -1, -1, -1];
@@ -411,7 +416,7 @@ export default function LudoBoard({
       });
       animateCaptureAndFinish(260);
     } else if (fromPos >= 0 && toPos > fromPos) {
-      // প্রতিটি ঘর বেয়ে আস্তে আস্তে আগানো
+      // প্রতিটি ঘর বেয়ে আস্তে আস্তে আগানো
       let hop = 0;
       for (let p = fromPos + 1; p <= toPos; p++) {
         const stepPos = p;
@@ -429,6 +434,9 @@ export default function LudoBoard({
       animateCaptureAndFinish(hop * STEP_DELAY_MS + 140);
     } else {
       setDisplayTokens(finalTokens);
+      if (game?.awaitingMove && game?.lastRoll) {
+        setDisplayDice(game.lastRoll);
+      }
       setIsAnimatingMove(false);
     }
 
@@ -450,15 +458,15 @@ export default function LudoBoard({
   };
 
   const seatLabel = (seat) => {
-    if (seat === mySeat) return isEn ? 'You' : 'তুমি';
+    if (Number(seat) === Number(mySeat)) return isEn ? 'You' : 'তুমি';
     return isEn ? `Guest ${seat}` : `অতিথি ${seat}`;
   };
 
-  // তুমি / অতিথি অনুযায়ী সঠিক বাংলা ক্রিয়াপদ
+  // তুমি / অতিথি অনুযায়ী সঠিক বাংলা ক্রিয়াপদ
   const eventBanner = (() => {
     const ev = displayEvent;
     if (!ev) return null;
-    const isMe = ev.seat === mySeat;
+    const isMe = Number(ev.seat) === Number(mySeat);
     const who = seatLabel(ev.seat);
 
     if (ev.rank) {
@@ -483,13 +491,19 @@ export default function LudoBoard({
           : `${who} ${ev.roll} পেলেন (চালার মতো গুটি নেই)`;
     }
     if (ev.kind === 'ludo_choose') {
+      if (ev.queued) {
+        return isEn
+          ? isMe ? 'You rolled 6! Roll again!' : `${who} rolled 6! Rolling again...`
+          : isMe ? 'তুমি ৬ পেলে! আরেকবার ডাইস চালুন!' : `${who} ৬ পেলেন! আবার চালবেন...`;
+      }
+      const moveVal = game?.awaitingMove && game?.lastRoll ? game.lastRoll : ev.roll;
       return isEn
-        ? isMe ? `You rolled ${ev.roll} — tap a glowing token!` : `${who} rolled ${ev.roll}...`
-        : isMe ? `তুমি ${ev.roll} পেলে — হাইলাইট করা গুটিতে ট্যাপ করো!` : `${who} ${ev.roll} পেলেন...`;
+        ? isMe ? `Move ${moveVal} — tap a glowing token!` : `${who} rolled ${moveVal}...`
+        : isMe ? `${moveVal} ঘর — হাইলাইট করা গুটিতে ট্যাপ করো!` : `${who} ${moveVal} পেলেন...`;
     }
     if (ev.kind === 'ludo_capture') {
       const capSeat = ev.captured?.seat;
-      const isCapMe = capSeat === mySeat;
+      const isCapMe = Number(capSeat) === Number(mySeat);
       if (isEn) {
         return `⚔ ${who} captured ${isCapMe ? 'your' : `Guest ${capSeat}'s`} token!`;
       }
@@ -665,7 +679,7 @@ export default function LudoBoard({
         </div>
       </div>
 
-      {/* টোস্ট / ইভেন্ট ব্যানার */}
+      {/* টোস্ট / ইভেন্ট ব্যানার (ডাইস ঘোরার সময় কোনো নতুন নম্বর দেখাবে না) */}
       <div className="relative flex min-h-[28px] items-center justify-center px-3 pt-1">
         {toastText ? (
           <div className={`rounded-full border border-[#d98b3c]/50 px-3 py-0.5 text-[11px] font-medium ${t.optionActive}`}>
@@ -677,7 +691,6 @@ export default function LudoBoard({
           </div>
         ) : null}
       </div>
-
 
       {/* ভিনটেজ ক্লাসিক লুডু বোর্ড (ghorludo.webp) */}
       <div className="flex flex-1 flex-col items-center justify-center px-2 py-2 overflow-hidden">
@@ -694,12 +707,15 @@ export default function LudoBoard({
             className="h-full w-full select-none object-fill"
           />
 
-          {/* গুটি (Tokens) লেয়ার — ১. গাঢ় পাতলা বর্ডার, ২. ৩ডি শ্যাডো, ৩. চকচকে হাইলাইট ডট */}
+          {/* গুটি (Tokens) লেয়ার */}
           <div className="pointer-events-none absolute inset-0 z-20">
             {tokenRenderList.map(({ seat, idx, relPos, x, y, stacked }) => {
               const st = SEAT_STYLES[seat] || SEAT_STYLES[1];
               const isLeft = leftPlayers.includes(seat);
-              const isMovable = canSelectToken && seat === mySeat && movableTokens.includes(idx);
+              const isMovable =
+                canSelectToken &&
+                Number(seat) === Number(mySeat) &&
+                movableTokens.includes(idx);
 
               return (
                 <button
@@ -737,7 +753,6 @@ export default function LudoBoard({
                       filter: isLeft ? 'grayscale(0.95)' : 'none'
                     }}
                   >
-                    {/* হালকা গ্লস হাইলাইট */}
                     {relPos !== 56 && (
                       <span
                         className="pointer-events-none absolute top-[2px] left-[2.5px] h-[3.5px] w-[3.5px] rounded-full bg-white/65"
@@ -818,7 +833,7 @@ export default function LudoBoard({
             </div>
           )}
 
-          {/* বের হওয়ার কনফার্মেশন */}
+          {/* বের হওয়ার কনফার্মেশন */}
           {showExitConfirm && (
             <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/78 p-5 text-center text-white">
               <div className="rounded-2xl border border-[#6b4f35]/70 bg-[#221710] p-5 shadow-2xl">
@@ -884,7 +899,9 @@ export default function LudoBoard({
               : isAnimatingMove
                 ? isEn ? 'Moving...' : 'গুটি চলছে...'
                 : canSelectToken
-                  ? isEn ? 'Tap a token!' : 'গুটি সিলেক্ট করো!'
+                  ? isEn
+                    ? `Move ${displayDice} — tap token!`
+                    : `${displayDice} ঘর — গুটিতে ট্যাপ করো!`
                   : isMyTurn
                     ? isEn ? 'Roll Dice' : 'ডাইস চালুন'
                     : game?.status === 'playing' && currentTurnSeat
@@ -911,7 +928,7 @@ export default function LudoBoard({
         </button>
       </div>
 
-      {/* নিয়মাবলী পপ-আপ */}
+      {/* নিয়মাবলী পপ-আপ */}
       {showRulesModal && (
         <div
           className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#18110c] p-5 text-white"
