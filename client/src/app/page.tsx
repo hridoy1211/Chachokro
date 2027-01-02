@@ -9,6 +9,10 @@ const SnakeLaddersBoard = dynamic(() => import('./components/SnakeLaddersBoard')
   ssr: false
 });
 
+const LudoBoard = dynamic(() => import('./components/LudoBoard'), {
+  ssr: false
+});
+
 const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
 const TEA_OPTIONS = ['দুধ চা', 'রং চা', 'মালাই চা', 'লেবু চা'];
 const SNACK_OPTIONS = ['বিস্কুট', 'টোস্ট', 'সিঙ্গারা', 'সিগারেট', 'পাউরুটি', 'পান'];
@@ -146,6 +150,7 @@ const UI_TEXT = {
     drawerRefill: 'চা রিফিল ও টা',
     drawerGames: 'খেলাধুলা',
     gameSnakes: 'সাপ লুডু',
+    gameLudo: 'ক্লাসিক লুডু',
     gameJoin: 'যোগ দিন',
     gameWaiting: 'গেমে আছেন',
     drawerSnackOnly: 'চা ও টা',
@@ -266,6 +271,7 @@ const UI_TEXT = {
     drawerRefill: 'Refill Tea & Snack',
     drawerGames: 'Games',
     gameSnakes: 'Snakes & Ladders',
+    gameLudo: 'Classic Ludo',
     gameJoin: 'Join Game',
     gameWaiting: 'In Lobby',
     drawerSnackOnly: 'Tea & Snack',
@@ -3203,7 +3209,16 @@ export default function ChaChokroPage() {
                   className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
                 >
                   <span className="text-sm leading-none">🎲</span>
-                  <span>{copy.drawerGames}</span>
+                  <span>{copy.gameSnakes}</span>
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => handleInviteOrJoinGame('ludo')}
+                  className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
+                >
+                  <span className="text-sm leading-none">🎯</span>
+                  <span>{copy.gameLudo}</span>
                 </button>
                 <button
                   type="button"
@@ -3468,34 +3483,66 @@ export default function ChaChokroPage() {
         )}
 
         {activeGame && showGameOverlay && (
-          <SnakeLaddersBoard
-            game={activeGame}
-            mySeat={me?.seat}
-            lang={lang}
-            theme={theme}
-            t={t}
-            unreadCount={gameUnreadCount}
-            toastText={gameToast}
-            refillNeeded={teaFinished}
-            onRoll={() => socketRef.current?.emit('game_roll')}
-            onStart={() => socketRef.current?.emit('game_start')}
-            onRematch={() => socketRef.current?.emit('game_rematch')}
-            onClose={() => {
-              if (activeGame.status === 'playing' || activeGame.status === 'lobby') {
-                socketRef.current?.emit('game_leave', { closeAll: false });
-              } else {
-                socketRef.current?.emit('game_leave', { closeAll: true });
-              }
-              setShowGameOverlay(false);
-            }}
-            onOpenChat={() => {
-              setShowGameOverlay(false);
-              setGameUnreadCount(0);
-            }}
-            onOpenTeaDrawer={() => {
-              openRefillDrawer();
-            }}
-          />
+          activeGame.type === 'ludo' ? (
+            <LudoBoard
+              game={activeGame}
+              mySeat={me?.seat}
+              lang={lang}
+              theme={theme}
+              t={t}
+              unreadCount={gameUnreadCount}
+              toastText={gameToast}
+              refillNeeded={teaFinished}
+              onRoll={() => socketRef.current?.emit('game_roll')}
+              onMoveToken={(tokenIdx) => socketRef.current?.emit('game_move_token', { tokenIdx })}
+              onStart={() => socketRef.current?.emit('game_start')}
+              onRematch={() => socketRef.current?.emit('game_rematch')}
+              onClose={() => {
+                if (activeGame.status === 'playing' || activeGame.status === 'lobby') {
+                  socketRef.current?.emit('game_leave', { closeAll: false });
+                } else {
+                  socketRef.current?.emit('game_leave', { closeAll: true });
+                }
+                setShowGameOverlay(false);
+              }}
+              onOpenChat={() => {
+                setShowGameOverlay(false);
+                setGameUnreadCount(0);
+              }}
+              onOpenTeaDrawer={() => {
+                openRefillDrawer();
+              }}
+            />
+          ) : (
+            <SnakeLaddersBoard
+              game={activeGame}
+              mySeat={me?.seat}
+              lang={lang}
+              theme={theme}
+              t={t}
+              unreadCount={gameUnreadCount}
+              toastText={gameToast}
+              refillNeeded={teaFinished}
+              onRoll={() => socketRef.current?.emit('game_roll')}
+              onStart={() => socketRef.current?.emit('game_start')}
+              onRematch={() => socketRef.current?.emit('game_rematch')}
+              onClose={() => {
+                if (activeGame.status === 'playing' || activeGame.status === 'lobby') {
+                  socketRef.current?.emit('game_leave', { closeAll: false });
+                } else {
+                  socketRef.current?.emit('game_leave', { closeAll: true });
+                }
+                setShowGameOverlay(false);
+              }}
+              onOpenChat={() => {
+                setShowGameOverlay(false);
+                setGameUnreadCount(0);
+              }}
+              onOpenTeaDrawer={() => {
+                openRefillDrawer();
+              }}
+            />
+          )
         )}
 
         {/* Facebook Lite স্টাইল অ্যাকশন ও রিঅ্যাকশন বটম-শিট (চ্যাট কার্ডের ভেতরে) */}
