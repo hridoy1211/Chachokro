@@ -3202,29 +3202,24 @@ export default function ChaChokroPage() {
                   <PollIcon className="h-4 w-4 text-[#d98b3c]" />
                   <span>{copy.drawerPoll}</span>
                 </button>
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => handleInviteOrJoinGame('snakes')}
-                  className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
-                >
-                  <span className="text-sm leading-none">🎲</span>
-                  <span>{copy.gameSnakes}</span>
-                </button>
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => handleInviteOrJoinGame('ludo')}
-                  className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
-                >
-                  <span className="text-sm leading-none">🎯</span>
-                  <span>{copy.gameLudo}</span>
-                </button>
+                {!showGameOverlay && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => setDrawerView('games')}
+                    className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
+                  >
+                    <span className="text-sm leading-none">🎲</span>
+                    <span>{copy.drawerGames}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={() => setDrawerView('refill')}
                   className={`flex items-center justify-center gap-2 rounded-2xl py-3 text-xs font-bold transition active:scale-[0.98] ${
+                    showGameOverlay ? 'col-span-2' : ''
+                  } ${
                     teaFinished
                       ? 'bg-[#d98b3c] text-[#110d0a] shadow-[0_4px_16px_rgba(217,139,60,0.35)]'
                       : `${t.inputBg} border border-[#d98b3c]/35 text-[#d98b3c]`
@@ -3233,6 +3228,50 @@ export default function ChaChokroPage() {
                   <MiniCupIcon className="h-4 w-4" />
                   <span>{teaFinished ? copy.drawerRefill : copy.drawerSnackOnly}</span>
                 </button>
+              </div>
+            ) : drawerView === 'games' ? (
+              <div>
+                <div className="mb-2.5 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => setDrawerView('menu')}
+                    className={`text-xs font-semibold transition hover:text-[#d98b3c] ${t.muted}`}
+                  >
+                    ← {copy.drawerGames}
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setShowActionDrawer(false);
+                      setDrawerView('menu');
+                    }}
+                    className={`rounded-full p-1 ${t.muted}`}
+                  >
+                    <CloseIcon />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => handleInviteOrJoinGame('snakes')}
+                    className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
+                  >
+                    <span className="text-sm leading-none">🐍</span>
+                    <span>{copy.gameSnakes}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => handleInviteOrJoinGame('ludo')}
+                    className={`flex items-center justify-center gap-2 rounded-2xl border border-current/12 py-3 text-xs font-semibold transition hover:border-[#d98b3c]/60 active:scale-[0.98] ${t.inputBg}`}
+                  >
+                    <span className="text-sm leading-none">🎲</span>
+                    <span>{copy.gameLudo}</span>
+                  </button>
+                </div>
               </div>
             ) : (
               <div>
@@ -3462,12 +3501,14 @@ export default function ChaChokroPage() {
 
         {activeGame && !showGameOverlay && (
           <div className={`mx-3 mb-2 flex items-center justify-between rounded-2xl border border-[#d98b3c]/35 px-3 py-2 text-xs ${t.menuBg}`}>
-            <span className="font-semibold">🎲 {copy.gameSnakes}</span>
+            <span className="font-semibold">
+              {activeGame.type === 'ludo' ? `🎲 ${copy.gameLudo}` : `🐍 ${copy.gameSnakes}`}
+            </span>
             <button
               type="button"
               onClick={() => {
                 if (activeGame.status === 'lobby' && me && !activeGame.players.includes(me.seat)) {
-                  handleInviteOrJoinGame('snakes');
+                  handleInviteOrJoinGame(activeGame.type === 'ludo' ? 'ludo' : 'snakes');
                 } else {
                   setShowGameOverlay(true);
                   setGameUnreadCount(0);
