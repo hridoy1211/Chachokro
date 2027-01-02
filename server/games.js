@@ -31,9 +31,9 @@ const SNAKES = {
 };
 
 // ── ক্লাসিক লুডুর কনস্ট্যান্ট ──
-// প্রতিটি প্লেয়ারের ট্র্যাকে:
+// প্রতিটি প্লেয়ারের ট্র্যাকে:
 // -1 = ঘরের ভেতর (Base)
-// 0..50 = সাধারণ ৫২ ঘরের লুপে রিলেটিভ স্টেপ (প্রতিটি প্লেয়ারের স্টার্ট ঘর 0)
+// 0..50 = সাধারণ ৫২ ঘরের লুপে রিলেটিভ স্টেপ (প্রতিটি প্লেয়ারের স্টার্ট ঘর 0)
 // 51..55 = নিজের রঙিন হোম রো (Safe)
 // 56 = পাকা ঘর / হোম (Finished)
 const LUDO_START_OFFSET = {
@@ -99,6 +99,7 @@ function serializeGame(game) {
       tokens: tokensCopy,
       awaitingMove: Boolean(game.awaitingMove),
       movableTokens: [...(game.movableTokens || [])],
+      pendingRolls: [...(game.pendingRolls || [])],
       consecutiveSixes: game.consecutiveSixes || 0
     };
   }
@@ -138,6 +139,7 @@ function advanceTurn(game) {
   if (game.type === 'ludo') {
     game.awaitingMove = false;
     game.movableTokens = [];
+    game.pendingRolls = [];
     game.consecutiveSixes = 0;
   } else {
     game.pendingMove = 0;
@@ -161,23 +163,20 @@ function finishPlayer(game, seat, tableId, io) {
     }
   }
 
-  if (game.players.length <= 1) {
-    game.status = 'ended';
-    game.turnEndsAt = null;
-    game.pendingMove = 0;
-    game.consecutiveOnes = 0;
-    game.awaitingMove = false;
-    game.movableTokens = [];
-    game.consecutiveSixes = 0;
-    io.to(tableId).emit('game_updated', serializeGame(game));
-    return true;
-  }
-
   game.pendingMove = 0;
   game.consecutiveOnes = 0;
   game.awaitingMove = false;
   game.movableTokens = [];
+  game.pendingRolls = [];
   game.consecutiveSixes = 0;
+
+  if (game.players.length <= 1) {
+    game.status = 'ended';
+    game.turnEndsAt = null;
+    io.to(tableId).emit('game_updated', serializeGame(game));
+    return true;
+  }
+
   if (game.turnIdx >= game.players.length) {
     game.turnIdx = 0;
   }
@@ -186,13 +185,13 @@ function finishPlayer(game, seat, tableId, io) {
   return true;
 }
 
-// ── ক্লাসিক লুডু: কোন কোন গুটি চাল দেওয়া যাবে ──
+// ── ক্লাসিক লুডু: কোন কোন গুটি চাল দেওয়া যাবে ──
 function getMovableLudoTokens(game, seat, roll) {
   const arr = game.tokens[seat] || [];
   const movable = [];
   for (let i = 0; i < arr.length; i++) {
     const pos = arr[i];
-    if (pos === 56) continue; // পাকা হয়ে গেছে
+    if (pos === 56) continue; // পাকা হয়ে গেছে
     if (pos === -1) {
       if (roll === 6) movable.push(i);
     } else if (pos + roll <= 56) {
@@ -200,6 +199,46 @@ function getMovableLudoTokens(game, seat, roll) {
     }
   }
   return movable;
+}
+
+// ── ক্লাসিক লুডু: pendingRolls থেকে পরবর্তী playable চাল বের করা ──
+function prepareNextPendingRoll(tableId, seat, io, isAuto = false) {
+  const game = tableGames.get(tableId);
+  if (!game || game.status !== 'playing' || game.type !== 'ludo') return false;
+
+  while (game.pendingRolls && game.pendingRolls.length > 0) {
+    const nextRoll = game.pendingRolls[0];
+    const movable = getMovableLudoTokens(game, seat, nextRoll);
+
+    if (movable.length === 0) {
+      // এই জমা চাল দিয়ে কিছু নড়ানো যাচ্ছে না, পরেরটায় যাও
+      game.pendingRolls.shift();
+      continue;
+    }
+
+    game.lastRoll = nextRoll;
+    game.awaitingMove = true;
+    game.movableTokens = movable;
+
+    // যদি একটাই গুটি চালার মতো থাকে তবে সরাসরি চাল দিয়ে দাও
+    if (movable.length === 1) {
+      return executeLudoMove(tableId, seat, movable[0], io, isAuto);
+    }
+
+    game.lastEvent = {
+      kind: 'ludo_choose',
+      seat,
+      roll: nextRoll,
+      movable,
+      isAuto,
+      ts: Date.now()
+    };
+    scheduleTurnTimer(tableId, io);
+    io.to(tableId).emit('game_updated', serializeGame(game));
+    return true;
+  }
+
+  return false;
 }
 
 // ── ক্লাসিক লুডু: গুটি সরানোর মূল লজিক ──
@@ -212,13 +251,16 @@ function executeLudoMove(tableId, seat, tokenIdx, io, isAuto = false) {
 
   clearTurnTimer(tableId);
 
-  const roll = game.lastRoll;
+  const hasQueued = Array.isArray(game.pendingRolls) && game.pendingRolls.length > 0;
+  const roll = hasQueued ? game.pendingRolls.shift() : game.lastRoll;
+  game.lastRoll = roll;
+
   const from = game.tokens[seat][tokenIdx];
   const to = from === -1 ? 0 : from + roll;
   game.tokens[seat][tokenIdx] = to;
 
   let captured = null;
-  // সাধারণ লুপে (0..50) অন্য কারও গুটি কাটা যায় কি না চেক
+  // সাধারণ লুপে (0..50) অন্য কারও গুটি কাটা যায় কি না চেক
   if (to >= 0 && to <= 50) {
     const targetGlobal = getLudoGlobalPos(seat, to);
     if (!LUDO_SAFE_GLOBAL.has(targetGlobal)) {
@@ -238,7 +280,8 @@ function executeLudoMove(tableId, seat, tokenIdx, io, isAuto = false) {
 
   const reachedHome = to === 56;
   const allHome = (game.tokens[seat] || []).every((p) => p === 56);
-  const getsBonus = roll === 6 || Boolean(captured) || reachedHome;
+  // ৬-এর বোনাস রোল রোলিং ফেজেই নেওয়া হয়ে গেছে; এখানে কাটা বা হোমে গেলে বোনাস রোল
+  const getsBonusRoll = Boolean(captured) || reachedHome;
 
   game.lastEvent = {
     kind: captured
@@ -256,7 +299,7 @@ function executeLudoMove(tableId, seat, tokenIdx, io, isAuto = false) {
     from,
     to,
     captured,
-    bonus: getsBonus && !allHome,
+    bonus: getsBonusRoll && !allHome,
     isAuto,
     ts: Date.now()
   };
@@ -268,7 +311,43 @@ function executeLudoMove(tableId, seat, tokenIdx, io, isAuto = false) {
     return finishPlayer(game, seat, tableId, io);
   }
 
-  if (getsBonus) {
+  // আগে যদি আরও জমা চাল (pendingRolls) বাকি থাকে, সেগুলো একে একে শেষ করো
+  if (game.pendingRolls && game.pendingRolls.length > 0) {
+    // কাটা বা হোম হলে জমা চাল শেষ হওয়ার পর বোনাস রোল পাবে — এখানে এই মুহূর্তের ইভেন্ট পাঠাই
+    const nextRoll = game.pendingRolls[0];
+    const nextMovable = getMovableLudoTokens(game, seat, nextRoll);
+
+    if (nextMovable.length > 0) {
+      game.awaitingMove = true;
+      game.movableTokens = nextMovable;
+      game.lastRoll = nextRoll;
+      game.bonusAfterQueue = Boolean(game.bonusAfterQueue || getsBonusRoll);
+      scheduleTurnTimer(tableId, io);
+      io.to(tableId).emit('game_updated', serializeGame(game));
+      return true;
+    }
+
+    // বাকি জমা চালগুলোতে কোনো গুটি চালার মতো না থাকলে সেগুলো বাদ দাও
+    while (game.pendingRolls.length > 0) {
+      const r = game.pendingRolls[0];
+      const m = getMovableLudoTokens(game, seat, r);
+      if (m.length > 0) {
+        game.awaitingMove = true;
+        game.movableTokens = m;
+        game.lastRoll = r;
+        game.bonusAfterQueue = Boolean(game.bonusAfterQueue || getsBonusRoll);
+        scheduleTurnTimer(tableId, io);
+        io.to(tableId).emit('game_updated', serializeGame(game));
+        return true;
+      }
+      game.pendingRolls.shift();
+    }
+  }
+
+  const finalBonus = getsBonusRoll || Boolean(game.bonusAfterQueue);
+  game.bonusAfterQueue = false;
+
+  if (finalBonus) {
     scheduleTurnTimer(tableId, io);
   } else {
     advanceTurn(game);
@@ -286,10 +365,12 @@ function executeRoll(tableId, seat, io, isAuto = false) {
   const currentSeat = game.players[game.turnIdx];
   if (currentSeat !== seat) return false;
 
-  // ── ক্লাসিক লুডুর ডাইস রোল ──
+  // ── ক্লাসিক লুডুর ডাইস রোল (pendingRolls + ৩ ছক্কা বাতিল) ──
   if (game.type === 'ludo') {
     if (game.awaitingMove) return false;
     clearTurnTimer(tableId);
+
+    if (!Array.isArray(game.pendingRolls)) game.pendingRolls = [];
 
     const roll = crypto.randomInt(1, 7);
     game.lastRoll = roll;
@@ -297,6 +378,7 @@ function executeRoll(tableId, seat, io, isAuto = false) {
     if (roll === 6) {
       const nextSixes = (game.consecutiveSixes || 0) + 1;
       if (nextSixes >= 3) {
+        // পরপর তিনবার ৬: জমা হওয়া সব চাল বাতিল, কোনো গুটি নড়বে না
         game.lastEvent = {
           kind: 'triple_six',
           seat,
@@ -304,19 +386,35 @@ function executeRoll(tableId, seat, io, isAuto = false) {
           isAuto,
           ts: Date.now()
         };
+        game.bonusAfterQueue = false;
         advanceTurn(game);
         scheduleTurnTimer(tableId, io);
         io.to(tableId).emit('game_updated', serializeGame(game));
         return true;
       }
+
       game.consecutiveSixes = nextSixes;
-    } else {
-      game.consecutiveSixes = 0;
+      game.pendingRolls.push(6);
+      game.lastEvent = {
+        kind: 'ludo_choose',
+        seat,
+        roll: 6,
+        queued: true,
+        isAuto,
+        ts: Date.now()
+      };
+      // এখনই গুটি নড়বে না — প্লেয়ার আবার ডাইস চালবে
+      scheduleTurnTimer(tableId, io);
+      io.to(tableId).emit('game_updated', serializeGame(game));
+      return true;
     }
 
-    const movable = getMovableLudoTokens(game, seat, roll);
+    // ৬ বাদে অন্য সংখ্যা উঠলে কিউতে যোগ করে রোলিং শেষ
+    game.consecutiveSixes = 0;
+    game.pendingRolls.push(roll);
 
-    if (movable.length === 0) {
+    const hasPlayable = prepareNextPendingRoll(tableId, seat, io, isAuto);
+    if (!hasPlayable) {
       game.lastEvent = {
         kind: 'ludo_no_move',
         seat,
@@ -324,32 +422,11 @@ function executeRoll(tableId, seat, io, isAuto = false) {
         isAuto,
         ts: Date.now()
       };
+      game.bonusAfterQueue = false;
       advanceTurn(game);
       scheduleTurnTimer(tableId, io);
       io.to(tableId).emit('game_updated', serializeGame(game));
-      return true;
     }
-
-    // ১টাই গুটি চালার মতো থাকলে সরাসরি এগিয়ে যাবে
-    if (movable.length === 1) {
-      game.awaitingMove = true;
-      game.movableTokens = movable;
-      return executeLudoMove(tableId, seat, movable[0], io, isAuto);
-    }
-
-    // একাধিক গুটি চালার মতো থাকলে প্লেয়ারের সিলেকশনের অপেক্ষা
-    game.awaitingMove = true;
-    game.movableTokens = movable;
-    game.lastEvent = {
-      kind: 'ludo_choose',
-      seat,
-      roll,
-      movable,
-      isAuto,
-      ts: Date.now()
-    };
-    scheduleTurnTimer(tableId, io);
-    io.to(tableId).emit('game_updated', serializeGame(game));
     return true;
   }
 
@@ -501,6 +578,8 @@ function createOrJoinGame(tableId, seat, gameType = 'snakes', io) {
       tokens: safeType === 'ludo' ? { [seat]: [-1, -1, -1, -1] } : {},
       awaitingMove: false,
       movableTokens: [],
+      pendingRolls: [],
+      bonusAfterQueue: false,
       consecutiveSixes: 0,
       pendingMove: 0,
       consecutiveOnes: 0,
@@ -542,6 +621,8 @@ function startGame(tableId, seat, io) {
   game.consecutiveOnes = 0;
   game.awaitingMove = false;
   game.movableTokens = [];
+  game.pendingRolls = [];
+  game.bonusAfterQueue = false;
   game.consecutiveSixes = 0;
   game.turnIdx = 0;
   game.lastRoll = null;
@@ -612,16 +693,19 @@ function leaveGame(tableId, seat, io, closeAll = false) {
       game.status = 'ended';
       game.turnEndsAt = null;
     } else {
+      const wasCurrent = idx === game.turnIdx;
       if (idx < game.turnIdx) {
         game.turnIdx -= 1;
       } else if (game.turnIdx >= game.players.length) {
         game.turnIdx = 0;
       }
-      if (idx === game.turnIdx) {
+      if (wasCurrent) {
         game.pendingMove = 0;
         game.consecutiveOnes = 0;
         game.awaitingMove = false;
         game.movableTokens = [];
+        game.pendingRolls = [];
+        game.bonusAfterQueue = false;
         game.consecutiveSixes = 0;
       }
       scheduleTurnTimer(tableId, io);
@@ -671,6 +755,8 @@ function rematchGame(tableId, seat, io) {
   game.consecutiveOnes = 0;
   game.awaitingMove = false;
   game.movableTokens = [];
+  game.pendingRolls = [];
+  game.bonusAfterQueue = false;
   game.consecutiveSixes = 0;
   game.turnIdx = 0;
   game.lastRoll = null;

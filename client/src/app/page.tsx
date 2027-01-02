@@ -1323,23 +1323,20 @@ export default function ChaChokroPage() {
         const curLang = langRef.current;
         const curCopy = UI_TEXT[curLang] || UI_TEXT.bn;
         const mySession = getSavedSession();
-        const isMeSys = mySession?.seat && sysMsg.seat === mySession.seat;
+        const mySeatNum = Number(mySession?.seat);
+        const sysSeatNum = Number(sysMsg.seat);
+        const isMeSys = !Number.isNaN(mySeatNum) && mySeatNum === sysSeatNum;
         const teaLabel = fmtItem(sysMsg.tea || mySession?.tea || 'দুধ চা', curLang);
         const snackLabel = fmtItem(sysMsg.snack, curLang);
         const toastMsg =
           sysMsg.action === 'refill'
             ? isMeSys
               ? curCopy.sysRefill(teaLabel, snackLabel)
-              : curCopy.sysOtherRefill(sysMsg.seat, teaLabel, snackLabel)
+              : curCopy.sysOtherRefill(sysSeatNum, teaLabel, snackLabel)
             : isMeSys
               ? curCopy.sysSnack(snackLabel)
-              : curCopy.sysOtherSnack(sysMsg.seat, snackLabel);
+              : curCopy.sysOtherSnack(sysSeatNum, snackLabel);
 
-        setGameToast(toastMsg);
-        if (gameToastTimerRef.current) clearTimeout(gameToastTimerRef.current);
-        gameToastTimerRef.current = setTimeout(() => setGameToast(''), 3000);
-      }if (sysMsg.action === 'refill' || sysMsg.action === 'snack') {
-        const toastMsg = sysMsg.text;
         setGameToast(toastMsg);
         if (gameToastTimerRef.current) clearTimeout(gameToastTimerRef.current);
         gameToastTimerRef.current = setTimeout(() => setGameToast(''), 3000);

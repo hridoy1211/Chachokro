@@ -73,10 +73,10 @@ const HOME_PATHS = {
 
 // খালি ভিনটেজ বোর্ডের (ghorludo.webp) ৪টি কোণার গোল বেস স্লটের কেন্দ্র
 const BASE_SLOTS_PCT = {
-  1: [[15.6, 15.6], [28.4, 15.6], [15.6, 28.4], [28.4, 28.4]], // লাল (টপ-লেফট)
-  2: [[71.6, 15.6], [84.4, 15.6], [71.6, 28.4], [84.4, 28.4]], // সবুজ (টপ-রাইট)
-  3: [[71.6, 71.6], [84.4, 71.6], [71.6, 84.4], [84.4, 84.4]], // নীল (বটম-রাইট)
-  4: [[15.6, 71.6], [28.4, 71.6], [15.6, 84.4], [28.4, 84.4]]  // হলুদ (বটম-লেফট)
+  1: [[15.6, 17.2], [28.4, 17.2], [15.6, 30.0], [28.4, 30.0]], // লাল (টপ-লেফট)
+  2: [[71.6, 17.2], [84.4, 17.2], [71.6, 30.0], [84.4, 30.0]], // সবুজ (টপ-রাইট)
+  3: [[71.6, 72.4], [84.4, 72.4], [71.6, 85.2], [84.4, 85.2]], // নীল (বটম-রাইট)
+  4: [[15.6, 72.4], [28.4, 72.4], [15.6, 85.2], [28.4, 85.2]]  // হলুদ (বটম-লেফট)
 };
 
 // মাঝখানের হোম ট্রায়াঙ্গেল (শতাংশভিত্তিক)
@@ -277,6 +277,7 @@ export default function LudoBoard({
   const leftPlayers = game?.leftPlayers || [];
   const awaitingMove = Boolean(game?.awaitingMove);
   const movableTokens = game?.movableTokens || [];
+  const pendingRolls = Array.isArray(game?.pendingRolls) ? game.pendingRolls : [];
 
   const isMyTurn =
     game?.status === 'playing' &&
@@ -676,6 +677,26 @@ export default function LudoBoard({
           </div>
         ) : null}
       </div>
+
+      {game?.status === 'playing' && pendingRolls.length > 0 && (
+        <div className="flex items-center justify-center gap-1.5 px-3 pb-1">
+          <span className={`text-[10.5px] font-medium ${t.muted}`}>
+            {isEn ? 'Queued:' : 'জমা চাল:'}
+          </span>
+          {pendingRolls.map((r, i) => (
+            <span
+              key={i}
+              className={`flex h-5 w-5 items-center justify-center rounded-md border border-[#d98b3c]/60 text-[11px] font-bold ${
+                i === 0 && awaitingMove
+                  ? 'bg-[#d98b3c] text-[#110d0a]'
+                  : `${t.inputBg} ${t.accentText}`
+              }`}
+            >
+              {r}
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* ভিনটেজ ক্লাসিক লুডু বোর্ড (ghorludo.webp) */}
       <div className="flex flex-1 flex-col items-center justify-center px-2 py-2 overflow-hidden">
