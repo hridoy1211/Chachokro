@@ -1,12 +1,4 @@
 // server/games.js
-// সাপ লুডু (Snakes & Ladders) সার্ভার-সাইড গেম ইঞ্জিন
-// নিয়ম:
-// - শুরুতে সবার গুটি বাইরে (0) থাকে
-// - বোর্ডে ঢুকতে ১ (এক) তুলতে হয়
-// - ১ উঠলে বোনাস চাল (গুটি জমে থাকে: pendingMove)
-// - পরপর ৩ বার ১ উঠলে পুরো চাল বাতিল হয়ে টার্ন পরের জনের কাছে যায়
-// - ৩ বা ৪ জন খেললে ১ম, ২য়, ৩য় বিজয়ী হওয়া পর্যন্ত (শুধু ১ জন বাকি না থাকা পর্যন্ত) খেলা চলে
-
 const crypto = require('crypto');
 
 const TURN_DURATION_MS = 30000;
@@ -61,14 +53,14 @@ function serializeGame(game) {
   if (!game) return null;
   return {
     type: game.type,
-    status: game.status, // 'lobby' | 'playing' | 'ended'
+    status: game.status,
     hostSeat: game.hostSeat,
-    players: [...game.players], // এখনো যারা খেলছে (বাইরে বা বোর্ডে)
-    winners: [...(game.winners || [])], // যারা ১০০-তে পৌঁছে জিতে গেছে (ক্রম অনুযায়ী: ১ম, ২য়...)
+    players: [...game.players],
+    winners: [...(game.winners || [])],
     leftPlayers: [...(game.leftPlayers || [])],
-    positions: { ...game.positions }, // 0 = বাইরে, 1..100 = বোর্ডে
-    pendingMove: game.pendingMove || 0, // ১ উঠে জমে থাকা ঘর
-    consecutiveOnes: game.consecutiveOnes || 0, // পরপর কতবার ১ উঠেছে
+    positions: { ...game.positions },
+    pendingMove: game.pendingMove || 0,
+    consecutiveOnes: game.consecutiveOnes || 0,
     turnIdx: game.turnIdx,
     currentTurnSeat: game.players[game.turnIdx] ?? null,
     turnEndsAt: game.turnEndsAt || null,
@@ -105,6 +97,39 @@ function advanceTurn(game) {
   game.turnIdx = (game.turnIdx + 1) % game.players.length;
 }
 
+function finishPlayerAt100(game, seat, tableId, io) {
+  if (!game.winners.includes(seat)) {
+    game.winners.push(seat);
+  }
+  game.lastEvent.rank = game.winners.length;
+
+  const idx = game.players.indexOf(seat);
+  if (idx !== -1) {
+    game.players.splice(idx, 1);
+    if (idx < game.turnIdx) {
+      game.turnIdx -= 1;
+    }
+  }
+
+  if (game.players.length <= 1) {
+    game.status = 'ended';
+    game.turnEndsAt = null;
+    game.pendingMove = 0;
+    game.consecutiveOnes = 0;
+    io.to(tableId).emit('game_updated', serializeGame(game));
+    return true;
+  }
+
+  game.pendingMove = 0;
+  game.consecutiveOnes = 0;
+  if (game.turnIdx >= game.players.length) {
+    game.turnIdx = 0;
+  }
+  scheduleTurnTimer(tableId, io);
+  io.to(tableId).emit('game_updated', serializeGame(game));
+  return true;
+}
+
 function executeRoll(tableId, seat, io, isAuto = false) {
   const game = tableGames.get(tableId);
   if (!game || game.status !== 'playing') return false;
@@ -117,12 +142,29 @@ function executeRoll(tableId, seat, io, isAuto = false) {
   const roll = crypto.randomInt(1, 7);
   const from = game.positions[seat] ?? 0;
 
+  // ── বিশেষ নিয়ম: ৯৯-এর ঘরে ১ উঠলে কোনো বোনাস ছাড়াই সরাসরি ১০০ ও বিজয়ী ──
+  if (roll === 1 && from === 99 && (game.pendingMove || 0) === 0) {
+    game.positions[seat] = 100;
+    game.lastRoll = 1;
+    game.lastEvent = {
+      kind: isAuto ? 'timeout' : 'move',
+      seat,
+      roll: 1,
+      totalMove: 1,
+      from: 99,
+      mid: 100,
+      to: 100,
+      isAuto,
+      ts: Date.now()
+    };
+    return finishPlayerAt100(game, seat, tableId, io);
+  }
+
   // ── ১ উঠলে (বোনাস চাল ও পরপর ৩ বার ১ হলে বাতিল) ──
   if (roll === 1) {
     const nextOnes = (game.consecutiveOnes || 0) + 1;
 
     if (nextOnes >= 3) {
-      // পরপর ৩ বার ১ → পুরো চাল বাতিল
       game.lastRoll = roll;
       game.lastEvent = {
         kind: 'triple_one',
@@ -140,7 +182,6 @@ function executeRoll(tableId, seat, io, isAuto = false) {
       return true;
     }
 
-    // ১ম বা ২য় বার ১ → বোনাস চাল পাবে (গুটি জমে থাকবে)
     game.consecutiveOnes = nextOnes;
     game.pendingMove = (game.pendingMove || 0) + 1;
     game.lastRoll = roll;
@@ -164,8 +205,7 @@ function executeRoll(tableId, seat, io, isAuto = false) {
   // ── ১ ছাড়া অন্য কিছু (২–৬) উঠলে ──
   const totalMove = (game.pendingMove || 0) + roll;
 
-  // যদি গুটি এখনো বাইরে (0) থাকে এবং কোনো ১ জমে না থাকে
-  if (from === 0 && game.pendingMove === 0) {
+  if (from === 0 && (game.pendingMove || 0) === 0) {
     game.lastRoll = roll;
     game.lastEvent = {
       kind: 'need_one',
@@ -183,7 +223,6 @@ function executeRoll(tableId, seat, io, isAuto = false) {
     return true;
   }
 
-  // জমে থাকা ১ + নতুন চাল দিয়ে গুটি এগোনো
   let target = from + totalMove;
   let eventKind = isAuto ? 'timeout' : 'move';
   let midPos = target;
@@ -218,42 +257,8 @@ function executeRoll(tableId, seat, io, isAuto = false) {
     ts: Date.now()
   };
 
-  // কেউ ১০০-তে পৌঁছালে
   if (target === 100) {
-    if (!game.winners.includes(seat)) {
-      game.winners.push(seat);
-    }
-    const rank = game.winners.length;
-    game.lastEvent.rank = rank;
-
-    // তাকে সক্রিয় players থেকে সরানো হলো (কিন্তু খেলা দেখতে পারবে)
-    const idx = game.players.indexOf(seat);
-    if (idx !== -1) {
-      game.players.splice(idx, 1);
-      if (idx < game.turnIdx) {
-        game.turnIdx -= 1;
-      }
-    }
-
-    // যদি আর মাত্র ১ জন (বা ০ জন) বাকি থাকে, তবেই খেলা শেষ
-    if (game.players.length <= 1) {
-      game.status = 'ended';
-      game.turnEndsAt = null;
-      game.pendingMove = 0;
-      game.consecutiveOnes = 0;
-      io.to(tableId).emit('game_updated', serializeGame(game));
-      return true;
-    }
-
-    // নাহলে বাকিদের খেলা চলতে থাকবে
-    game.pendingMove = 0;
-    game.consecutiveOnes = 0;
-    if (game.turnIdx >= game.players.length) {
-      game.turnIdx = 0;
-    }
-    scheduleTurnTimer(tableId, io);
-    io.to(tableId).emit('game_updated', serializeGame(game));
-    return true;
+    return finishPlayerAt100(game, seat, tableId, io);
   }
 
   advanceTurn(game);

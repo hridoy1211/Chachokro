@@ -15,12 +15,13 @@ const LADDERS = {
   80: 99
 };
 
+// ৯৮→৮ সাপের মাথা স্পষ্টভাবে ৯৮-এ এবং লেজ ঠিক ৮-এর ঘরে রাখতে অ্যাডজাস্ট করা
 const SNAKES = {
   51: { tail: 11, img: '/images/snake-green.png', flip: false, wPct: 15.5, pad: 10, dxOff: -1.5, dyOff: -2 },
   56: { tail: 15, img: '/images/snake-green.png', flip: true,  wPct: 19,   pad: 11, dxOff: 0,    dyOff: -2.5 },
   62: { tail: 57, img: '/images/snake-dark.png',  flip: false, wPct: 15,   pad: 6,  dxOff: 0,    dyOff: -1 },
   92: { tail: 53, img: '/images/snake-cobra.png', flip: false, wPct: 17.5, pad: 6,  dxOff: 0,    dyOff: -1.5 },
-  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 21,   pad: 13, dxOff: -2.2, dyOff: -2 }
+  98: { tail: 8,  img: '/images/snake-cobra.png', flip: true,  wPct: 20,   pad: 10, dxOff: -0.6, dyOff: -2.5 }
 };
 
 const FIXED_SEAT_STYLES = {
@@ -202,6 +203,7 @@ export default function SnakeLaddersBoard({
   t,
   unreadCount = 0,
   toastText = '',
+  refillNeeded = false,
   onRoll,
   onStart,
   onRematch,
@@ -260,13 +262,6 @@ export default function SnakeLaddersBoard({
     return Array.from(set).sort((a, b) => a - b);
   }, [players, winners, leftPlayers]);
 
-  const waitingSeats = useMemo(() => {
-    if (game?.status !== 'playing') return [];
-    return allSeats.filter(
-      (s) => !leftPlayers.includes(s) && !winners.includes(s) && (displayPositions[s] ?? 0) === 0
-    );
-  }, [allSeats, leftPlayers, winners, displayPositions, game?.status]);
-
   const boardSeats = useMemo(() => {
     return allSeats.filter((s) => (displayPositions[s] ?? 0) >= 1);
   }, [allSeats, displayPositions]);
@@ -323,7 +318,6 @@ export default function SnakeLaddersBoard({
       }
 
       if (isSpecial) {
-        // গুটির ধীর ও স্মুথ চলাচল (মই / সাপ)
         const firstLegMs = 700;
         const pauseMs = ev.kind === 'snake' ? 350 : 300;
         const secondLegMs = ev.kind === 'snake' ? 1250 : 1150;
@@ -349,7 +343,6 @@ export default function SnakeLaddersBoard({
           }, secondLegMs + 100);
         }, firstLegMs + pauseMs);
       } else {
-        // গুটির সাধারণ চালের গতি (~১ সেকেন্ড)
         const moveMs = 950;
         setSlideDurations((prev) => ({ ...prev, [seat]: moveMs }));
         setDisplayPositions((prev) => ({ ...prev, [seat]: ev.to }));
@@ -583,8 +576,8 @@ export default function SnakeLaddersBoard({
         </div>
       </div>
 
-      {/* অস্থায়ী টোস্ট / ● ○ ○ ডট / ইভেন্ট ব্যানার */}
-      <div className="relative flex min-h-[28px] items-center justify-center px-3 pt-1">
+      {/* অস্থায়ী টোস্ট (চা অর্ডার/সিস্টেম) / ● ○ ○ ডট / ইভেন্ট ব্যানার */}
+      <div className="relative flex min-h-[30px] items-center justify-center px-3 pt-1.5">
         {toastText ? (
           <div className={`rounded-full border border-[#d98b3c]/50 px-3 py-0.5 text-[11px] font-medium shadow-md ${t.optionActive}`}>
             {toastText}
@@ -608,10 +601,10 @@ export default function SnakeLaddersBoard({
         ) : null}
       </div>
 
-      {/* মূল বোর্ড এরিয়া */}
-      <div className="flex flex-1 flex-col items-center justify-center px-2.5 py-1.5 overflow-hidden">
+      {/* মূল বোর্ড এরিয়া — সবসময় পুরো বর্গাকার (aspect-square) */}
+      <div className="flex flex-1 flex-col items-center justify-center px-2.5 py-2 overflow-hidden">
         <div
-          className={`relative aspect-square w-full max-w-[388px] overflow-hidden rounded-xl border-[5px] shadow-[0_14px_35px_rgba(0,0,0,0.45)] ${
+          className={`relative aspect-square w-full max-w-[392px] overflow-hidden rounded-xl border-[5px] shadow-[0_14px_35px_rgba(0,0,0,0.45)] ${
             isLight
               ? 'border-[#6d4526] bg-[#eadbc2]'
               : 'border-[#5a3a21] bg-[#2a1f16]'
@@ -855,80 +848,6 @@ export default function SnakeLaddersBoard({
             </div>
           )}
 
-          {/* খেলার নিয়ম পপ-আপ — সলিড ব্যাকগ্রাউন্ড ও ক্লোজ বাটন */}
-          {showRulesModal && (
-            <div
-              className="absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-              onClick={() => setShowRulesModal(false)}
-            >
-              <div
-                className="relative flex w-full max-w-[290px] flex-col rounded-2xl border border-[#6b4f35]/70 bg-[#221710] p-4 text-white shadow-2xl"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  onClick={() => setShowRulesModal(false)}
-                  className="absolute top-3 right-3 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/5 text-xs text-white/80 transition hover:bg-white/15 hover:text-white active:scale-95"
-                  aria-label="Close rules"
-                >
-                  ✕
-                </button>
-
-                <h3 className="text-center text-base font-bold text-[#e5a663]">
-                  {isEn ? 'How to Play' : 'খেলার নিয়ম'}
-                </h3>
-
-                <div className="mt-3 flex flex-col gap-2.5 text-left text-[11.5px] leading-relaxed text-[#f5ede0]">
-                  <div className="flex items-center gap-2.5 rounded-xl bg-[#2f2117] px-3 py-2 border border-[#5a3a21]/40">
-                    <MiniDieOne />
-                    <span>
-                      {isEn
-                        ? 'To enter the board, roll a 1 first.'
-                        : 'খেলা শুরু করে বোর্ডে ঢুকতে প্রথমে ১ তুলতে হবে।'}
-                    </span>
-                  </div>
-
-                  <div className="rounded-xl bg-[#2f2117] px-3 py-2 border border-[#5a3a21]/40">
-                    <div className="mb-1 flex items-center gap-2">
-                      <MiniDieOne />
-                      <span className="text-xs font-bold tracking-[0.2em] text-[#e5a663]">● ○ ○</span>
-                    </div>
-                    <p>
-                      {isEn
-                        ? 'Whenever you roll a 1, these dots show up. It means you get a bonus roll and your 1 is saved.'
-                        : 'যখনই ১ উঠবে, স্ক্রিনে এই ডটগুলো ভাসবে। এর মানে তুমি বোনাস চাল পাচ্ছো আর ১টা জমে থাকছে।'}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-[#2f2117] px-3 py-2 border border-[#5a3a21]/40">
-                    <div className="mb-1 flex items-center gap-2">
-                      <span className="text-xs font-bold tracking-[0.2em] text-red-400">● ● ●</span>
-                    </div>
-                    <p>
-                      {isEn
-                        ? 'If all three dots fill up with three 1s in a row, that whole turn gets canceled.'
-                        : 'পরপর তিনবার ১ উঠে তিনটা ডটই ভরে গেলে ওই চালটা বাতিল হয়ে যাবে।'}
-                    </p>
-                  </div>
-
-                  <p className="px-1 text-[11px] text-[#cbbca8]">
-                    {isEn
-                      ? 'With 3 or 4 players, the game goes on until 1st, 2nd, and 3rd place are decided.'
-                      : '৩ বা ৪ জন খেললে ১ম, ২য় ও ৩য় হওয়া পর্যন্ত খেলা চলতে থাকবে।'}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowRulesModal(false)}
-                  className="mt-3.5 w-full rounded-full bg-[#d98b3c] py-2 text-xs font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
-                >
-                  {isEn ? 'Got it' : 'বুঝেছি'}
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* খেলা থেকে বের হওয়ার কনফার্মেশন পপ-আপ */}
           {showExitConfirm && (
             <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/78 p-5 text-center text-white">
@@ -969,38 +888,8 @@ export default function SnakeLaddersBoard({
           )}
         </div>
 
-        {/* বোর্ডের নিচে গুটি রাখার ট্রে — স্থায়ী হাইট যাতে বোর্ড কখনো চ্যাপ্টা না হয় */}
-        <div className="mt-2 flex min-h-[36px] items-center justify-center">
-          <div
-            className={`flex items-center gap-2 rounded-lg border border-[#6b4f35]/55 bg-gradient-to-b from-[#4a311d] to-[#342213] px-3 py-1.5 shadow-md transition-opacity duration-300 ${
-              waitingSeats.length > 0 ? 'opacity-100' : 'pointer-events-none opacity-0'
-            }`}
-          >
-            <span className="text-[11px] font-medium text-[#f1e4d0]">
-              {isEn ? 'Roll 1 to start:' : 'শুরু করতে ১ তুলুন:'}
-            </span>
-            <div className="flex items-center gap-1.5">
-              {waitingSeats.map((seat) => {
-                const st = FIXED_SEAT_STYLES[seat] || FIXED_SEAT_STYLES[1];
-                const isMine = seat === mySeat;
-                return (
-                  <span
-                    key={`wait_${seat}`}
-                    style={{ background: st.grad }}
-                    className={`flex h-5.5 w-5.5 items-center justify-center rounded-full border-[1.5px] border-white/95 text-[10px] font-bold text-white shadow-[0_2px_5px_rgba(0,0,0,0.5)] ${
-                      isMine ? 'ring-2 ring-[#fef08a]/90' : ''
-                    }`}
-                  >
-                    {isMine ? '★' : seat}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* ৪ খেলোয়াড়ের স্ট্যাটাস পিল */}
-        <div className="mt-1.5 flex w-full max-w-[388px] flex-wrap items-center justify-center gap-1.5">
+        {/* ৪ খেলোয়াড়ের স্ট্যাটাস পিল — বাইরে থাকলে '· বাইরে' দেখাবে */}
+        <div className="mt-2.5 flex w-full max-w-[392px] flex-wrap items-center justify-center gap-1.5">
           {allSeats.map((seat) => {
             const isLeft = leftPlayers.includes(seat);
             const rankIdx = winners.indexOf(seat);
@@ -1046,13 +935,16 @@ export default function SnakeLaddersBoard({
         <button
           type="button"
           onClick={onOpenTeaDrawer}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
+          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/15 transition hover:text-[#d98b3c] active:scale-95 ${t.inputBg}`}
           title={isEn ? 'Tea & Snacks' : 'চা ও টা'}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
+          {refillNeeded && (
+            <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-[#e5a663] ring-2 ring-[#110d0a] animate-pulse" />
+          )}
         </button>
 
         <button
@@ -1099,6 +991,78 @@ export default function SnakeLaddersBoard({
           )}
         </button>
       </div>
+
+      {/* খেলার নিয়ম পপ-আপ — পুরো গেম স্ক্রিন জুড়ে ও ক্লিন সলিড ডিজাইন */}
+      {showRulesModal && (
+        <div
+          className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#18110c] p-5 text-white"
+          onClick={() => setShowRulesModal(false)}
+        >
+          <button
+            type="button"
+            onClick={() => setShowRulesModal(false)}
+            className="absolute top-3.5 right-3.5 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-sm text-white/80 transition hover:bg-white/15 hover:text-white active:scale-95"
+            aria-label="Close rules"
+          >
+            ✕
+          </button>
+
+          <div
+            className="flex w-full max-w-[320px] flex-col gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-center text-lg font-bold text-[#e5a663]">
+              {isEn ? 'How to Play' : 'খেলার নিয়ম'}
+            </h3>
+
+            <div className="flex items-center gap-3 rounded-xl border border-[#5a3a21]/60 bg-[#241912] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#f5ede0]">
+              <MiniDieOne />
+              <span>
+                {isEn
+                  ? 'To enter the board, roll a 1 first.'
+                  : 'খেলা শুরু করে বোর্ডে ঢুকতে প্রথমে ১ তুলতে হবে।'}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-[#5a3a21]/60 bg-[#241912] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#f5ede0]">
+              <div className="mb-1.5 flex items-center gap-2">
+                <MiniDieOne />
+                <span className="text-xs font-bold tracking-[0.2em] text-[#e5a663]">● ○ ○</span>
+              </div>
+              <p>
+                {isEn
+                  ? 'Whenever you roll a 1, these dots show up. It means you get a bonus roll and your 1 is saved.'
+                  : 'যখনই ১ উঠবে, স্ক্রিনে এই ডটগুলো ভাসবে। এর মানে তুমি বোনাস চাল পাচ্ছো আর ১টা জমে থাকছে।'}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[#5a3a21]/60 bg-[#241912] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#f5ede0]">
+              <div className="mb-1.5">
+                <span className="text-xs font-bold tracking-[0.2em] text-red-400">● ● ●</span>
+              </div>
+              <p>
+                {isEn
+                  ? 'If all three dots fill up with three 1s in a row, that whole turn gets canceled.'
+                  : 'পরপর তিনবার ১ উঠে তিনটা ডটই ভরে গেলে ওই চালটা বাতিল হয়ে যাবে।'}
+              </p>
+            </div>
+
+            <p className="px-1 text-center text-[11px] text-[#cbbca8]">
+              {isEn
+                ? 'On square 99, rolling a 1 takes you straight to 100 without a bonus roll. With 3 or 4 players, the game goes on for 1st, 2nd, and 3rd place.'
+                : '৯৯ ঘরে থাকলে ১ উঠলেই বোনাস ছাড়া সরাসরি ১০০ হয়ে জিতে যাবে। আর ৩ বা ৪ জন খেললে ১ম, ২য় ও ৩য় হওয়া পর্যন্ত খেলা চলতে থাকবে।'}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setShowRulesModal(false)}
+              className="mt-1 w-full rounded-full bg-[#d98b3c] py-2.5 text-sm font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
+            >
+              {isEn ? 'Got it' : 'বুঝেছি'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
