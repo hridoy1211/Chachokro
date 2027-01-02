@@ -495,7 +495,7 @@ const WORD_TO_DIGIT = {
   'জিরো': '0', 'শূন্য': '0', 'শুন্য': '0',
   // 1
   one: '1', oan: '1', wan: '1', on: '1', ek: '1',
-  'ওয়ান': '1', 'ওয়ান': '1', 'এক': '1',
+  'ওয়ান': '1', 'এক': '1',
   // 2
   two: '2', tu: '2', too: '2', dui: '2',
   'টু': '2', 'দুই': '2',
@@ -510,7 +510,7 @@ const WORD_TO_DIGIT = {
   'ফাইভ': '5', 'পাঁচ': '5',
   // 6
   six: '6', siks: '6', ciks: '6', choy: '6', choi: '6',
-  'সিক্স': '6', 'ছয়': '6', 'ছয়': '6',
+  'সিক্স': '6', 'ছয়': '6',
   // 7
   seven: '7', seben: '7', saven: '7', sebn: '7', saat: '7', sat: '7',
   'সেভেন': '7', 'সাত': '7',
@@ -519,7 +519,7 @@ const WORD_TO_DIGIT = {
   'এইট': '8', 'আট': '8',
   // 9
   nine: '9', nain: '9', nai: '9', noy: '9', noi: '9',
-  'নাইন': '9', 'নাই': '9', 'নয়': '9', 'নয়': '9'
+  'নাইন': '9', 'নাই': '9', 'নয়': '9'
 };
 
 const MULTIPLIER_WORDS = {
@@ -760,12 +760,6 @@ const DoubleCheckIcon = ({ className = 'h-3.5 w-3.5' }) => (
   </svg>
 );
 
-const LockIcon = ({ className = 'h-3.5 w-3.5' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-  </svg>
-);
 
 const DotsIcon = ({ className = 'h-4 w-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -879,7 +873,6 @@ export default function ChaChokroPage() {
   const [showMentionMenu, setShowMentionMenu] = useState(false);
   const [lastMentionBy, setLastMentionBy] = useState(null);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
-  const [msgMoreMenuId, setMsgMoreMenuId] = useState(null);
   const [emojiPickerMsgId, setEmojiPickerMsgId] = useState(null);
   const [hiddenGuestIds, setHiddenGuestIds] = useState([]);
   const [seatMenuFor, setSeatMenuFor] = useState(null);
@@ -1250,7 +1243,6 @@ export default function ChaChokroPage() {
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
         setReplyTo(null);
         setActiveMsgMenu(null);
-        setMsgMoreMenuId(null);
         setEmojiPickerMsgId(null);
         setHiddenGuestIds([]);
         setSeatMenuFor(null);
@@ -1485,7 +1477,6 @@ export default function ChaChokroPage() {
       setInputText('');
       setReplyTo(null);
       setActiveMsgMenu(null);
-      setMsgMoreMenuId(null);
       setEmojiPickerMsgId(null);
       setHiddenGuestIds([]);
       setSeatMenuFor(null);
@@ -1769,7 +1760,6 @@ export default function ChaChokroPage() {
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
     setReplyTo(null);
     setActiveMsgMenu(null);
-    setMsgMoreMenuId(null);
     setEmojiPickerMsgId(null);
     setHiddenGuestIds([]);
     setSeatMenuFor(null);
@@ -1948,7 +1938,6 @@ export default function ChaChokroPage() {
     if (!socketRef.current) return;
     socketRef.current.emit('toggle_reaction', { messageId, emoji });
     setActiveMsgMenu(null);
-    setMsgMoreMenuId(null);
     setEmojiPickerMsgId(null);
   };
 
@@ -1972,7 +1961,6 @@ export default function ChaChokroPage() {
       copyToastTimerRef.current = setTimeout(() => setCopyToast(''), 1800);
     } catch (e) {}
     setActiveMsgMenu(null);
-    setMsgMoreMenuId(null);
     setEmojiPickerMsgId(null);
   };
 
@@ -1981,7 +1969,6 @@ export default function ChaChokroPage() {
     setEditingMsg(msg);
     setInputText(msg.text);
     setActiveMsgMenu(null);
-    setMsgMoreMenuId(null);
     setEmojiPickerMsgId(null);
     setTimeout(() => {
       if (textareaRef.current) {
@@ -1996,7 +1983,6 @@ export default function ChaChokroPage() {
     if (!socketRef.current) return;
     socketRef.current.emit('unsend_message', { messageId });
     setActiveMsgMenu(null);
-    setMsgMoreMenuId(null);
     setEmojiPickerMsgId(null);
   };
 
@@ -2214,7 +2200,6 @@ export default function ChaChokroPage() {
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
     setReplyTo(null);
     setActiveMsgMenu(null);
-    setMsgMoreMenuId(null);
     setEmojiPickerMsgId(null);
     setHiddenGuestIds([]);
     setSeatMenuFor(null);
@@ -2309,10 +2294,6 @@ export default function ChaChokroPage() {
   });
   const activeUnstableSeats = unstableSeats.filter((s) => members.some((m) => m.seat === s));
 
-  // রসিদের (Exit Receipt) হিসাব
-  const receiptSnackList = Object.entries(sessionStats.snacks || {})
-    .map(([name, count]) => `${fmtNum(count)} ${name}`)
-    .join(', ');
   const receiptGuestsCount = (sessionStats.seenSeats || []).length;
 
   // ১. স্টার্ট স্ক্রিন
@@ -2474,7 +2455,6 @@ export default function ChaChokroPage() {
       onClick={() => {
         if (activeMsgMenu) {
           setActiveMsgMenu(null);
-          setMsgMoreMenuId(null);
           setEmojiPickerMsgId(null);
         }
         if (seatMenuFor) setSeatMenuFor(null);
@@ -3529,7 +3509,6 @@ export default function ChaChokroPage() {
               className="sheet-backdrop-anim absolute inset-0 z-40 flex items-end justify-center bg-black/45 backdrop-blur-[1.5px]"
               onClick={() => {
                 setActiveMsgMenu(null);
-                setMsgMoreMenuId(null);
               }}
             >
               <div
