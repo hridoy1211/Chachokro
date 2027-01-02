@@ -2,36 +2,44 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { playDiceRollSound, playSlideSound } from './gameSounds';
+import {
+  playDiceRollSound,
+  playLudoStepSound,
+  playLudoCaptureSound,
+  playLudoHomeSound
+} from './gameSounds';
 
 const DICE_ROLL_DURATION_MS = 1400;
+const STEP_DELAY_MS = 210;
+const RETURN_STEP_DELAY_MS = 45;
 
+// বোর্ডের মূল ভিনটেজ রঙ অক্ষত রাখা হয়েছে
 const SEAT_STYLES = {
   1: {
     nameBn: 'লাল', nameEn: 'Red',
     bg: 'bg-[#c83e37]',
-    grad: 'radial-gradient(circle at 32% 30%, #ff8580 0%, #c83e37 58%, #6e1a16 100%)',
+    grad: 'radial-gradient(circle at 32% 28%, #f2847e 0%, #c83e37 58%, #7d1f1a 100%)',
     ring: 'ring-[#f87171]',
     text: 'text-[#f87171]'
   },
   2: {
     nameBn: 'সবুজ', nameEn: 'Green',
     bg: 'bg-[#2e8b57]',
-    grad: 'radial-gradient(circle at 32% 30%, #6ee7b7 0%, #2e8b57 58%, #144d2d 100%)',
+    grad: 'radial-gradient(circle at 32% 28%, #78c99a 0%, #2e8b57 58%, #185231 100%)',
     ring: 'ring-[#4ade80]',
     text: 'text-[#4ade80]'
   },
   3: {
     nameBn: 'নীল', nameEn: 'Blue',
     bg: 'bg-[#2f65a8]',
-    grad: 'radial-gradient(circle at 32% 30%, #93c5fd 0%, #2f65a8 58%, #18365c 100%)',
+    grad: 'radial-gradient(circle at 32% 28%, #8bb4e6 0%, #2f65a8 58%, #193961 100%)',
     ring: 'ring-[#60a5fa]',
     text: 'text-[#60a5fa]'
   },
   4: {
     nameBn: 'হলুদ', nameEn: 'Yellow',
     bg: 'bg-[#c9971d]',
-    grad: 'radial-gradient(circle at 32% 30%, #fef08a 0%, #c9971d 58%, #73540a 100%)',
+    grad: 'radial-gradient(circle at 32% 28%, #f6db79 0%, #d4a424 58%, #8a640b 100%)',
     ring: 'ring-[#facc15]',
     text: 'text-[#facc15]'
   }
@@ -63,12 +71,12 @@ const HOME_PATHS = {
   4: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]]
 };
 
-// খালি ভিনটেজ বোর্ডের (ghorludo.webp) ৪টি কোণার গোল বেস স্লটগুলোর শতাংশভিত্তিক কেন্দ্র
+// খালি ভিনটেজ বোর্ডের (ghorludo.webp) ৪টি কোণার গোল বেস স্লটের কেন্দ্র
 const BASE_SLOTS_PCT = {
-  1: [[15.3, 15.8], [28.2, 15.8], [15.3, 28.5], [28.2, 28.5]], // লাল (টপ-লেফট)
-  2: [[71.6, 15.8], [84.5, 15.8], [71.6, 28.5], [84.5, 28.5]], // সবুজ (টপ-রাইট)
-  3: [[71.6, 71.5], [84.5, 71.5], [71.6, 84.2], [84.5, 84.2]], // নীল (বটম-রাইট)
-  4: [[15.3, 71.5], [28.2, 71.5], [15.3, 84.2], [28.2, 84.2]]  // হলুদ (বটম-লেফট)
+  1: [[15.6, 15.6], [28.4, 15.6], [15.6, 28.4], [28.4, 28.4]], // লাল (টপ-লেফট)
+  2: [[71.6, 15.6], [84.4, 15.6], [71.6, 28.4], [84.4, 28.4]], // সবুজ (টপ-রাইট)
+  3: [[71.6, 71.6], [84.4, 71.6], [71.6, 84.4], [84.4, 84.4]], // নীল (বটম-রাইট)
+  4: [[15.6, 71.6], [28.4, 71.6], [15.6, 84.4], [28.4, 84.4]]  // হলুদ (বটম-লেফট)
 };
 
 // মাঝখানের হোম ট্রায়াঙ্গেল (শতাংশভিত্তিক)
@@ -79,7 +87,6 @@ const HOME_FINISH_PCT = {
   4: [[47.0, 56.5], [53.0, 56.5], [50.0, 53.5], [50.0, 58.0]]
 };
 
-// বোর্ডের বর্ডার মার্জিন (ghorludo.webp-এর সাদা কাগজের পাতলা পাড়ের জন্য সামান্য অ্যাডজাস্ট)
 const BOARD_PAD_PCT = 3.2;
 const BOARD_INNER_PCT = 100 - BOARD_PAD_PCT * 2;
 
@@ -105,6 +112,14 @@ function getTokenPct(seat, tokenIdx, relPos) {
   const globalIdx = (START_OFFSET[seat] + relPos) % 52;
   const [r, c] = MAIN_PATH[globalIdx];
   return gridToPct(r, c);
+}
+
+function cloneTokensMap(tokensObj = {}) {
+  const out = {};
+  Object.entries(tokensObj).forEach(([s, arr]) => {
+    out[s] = Array.isArray(arr) ? [...arr] : [-1, -1, -1, -1];
+  });
+  return out;
 }
 
 const PIP_POSITIONS = {
@@ -221,20 +236,27 @@ export default function LudoBoard({
 }) {
   const [secondsLeft, setSecondsLeft] = useState(45);
   const [isRolling, setIsRolling] = useState(false);
+  const [isAnimatingMove, setIsAnimatingMove] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [displayDice, setDisplayDice] = useState(game?.lastRoll || 1);
   const [displayEvent, setDisplayEvent] = useState(game?.lastEvent || null);
+  const [displayTokens, setDisplayTokens] = useState(() => cloneTokensMap(game?.tokens));
   const [hasClickedRoll, setHasClickedRoll] = useState(false);
 
   const lastEventTsRef = useRef(game?.lastEvent?.ts || null);
   const timersRef = useRef([]);
   const soundMutedRef = useRef(soundMuted);
+  const displayTokensRef = useRef(displayTokens);
 
   useEffect(() => {
     soundMutedRef.current = soundMuted;
   }, [soundMuted]);
+
+  useEffect(() => {
+    displayTokensRef.current = displayTokens;
+  }, [displayTokens]);
 
   const clearScheduled = () => {
     timersRef.current.forEach((id) => clearTimeout(id));
@@ -253,7 +275,6 @@ export default function LudoBoard({
   const players = game?.players || [];
   const winners = game?.winners || [];
   const leftPlayers = game?.leftPlayers || [];
-  const tokens = game?.tokens || {};
   const awaitingMove = Boolean(game?.awaitingMove);
   const movableTokens = game?.movableTokens || [];
 
@@ -261,6 +282,7 @@ export default function LudoBoard({
     game?.status === 'playing' &&
     currentTurnSeat === mySeat &&
     !isRolling &&
+    !isAnimatingMove &&
     !awaitingMove &&
     !hasClickedRoll;
 
@@ -268,7 +290,8 @@ export default function LudoBoard({
     game?.status === 'playing' &&
     currentTurnSeat === mySeat &&
     awaitingMove &&
-    !isRolling;
+    !isRolling &&
+    !isAnimatingMove;
 
   const allSeats = useMemo(() => {
     const set = new Set([...players, ...winners, ...leftPlayers]);
@@ -287,14 +310,20 @@ export default function LudoBoard({
   }, [game?.status, game?.turnEndsAt, game?.turnIdx, game?.awaitingMove]);
 
   useEffect(() => {
-    const ev = game?.lastEvent;
-    if (!ev || !ev.ts) {
+    if (game?.status === 'lobby' || (game?.status === 'playing' && !game?.lastEvent)) {
+      clearScheduled();
+      setDisplayTokens(cloneTokensMap(game?.tokens));
       setDisplayDice(game?.lastRoll || 1);
       setDisplayEvent(null);
+      setIsRolling(false);
+      setIsAnimatingMove(false);
       setHasClickedRoll(false);
+      lastEventTsRef.current = null;
       return;
     }
-    if (ev.ts === lastEventTsRef.current) return;
+
+    const ev = game?.lastEvent;
+    if (!ev || !ev.ts || ev.ts === lastEventTsRef.current) return;
     lastEventTsRef.current = ev.ts;
 
     clearScheduled();
@@ -311,15 +340,99 @@ export default function LudoBoard({
         setDisplayDice(ev.roll);
         setDisplayEvent(ev);
         setIsRolling(false);
+        setDisplayTokens(cloneTokensMap(game?.tokens));
       }, DICE_ROLL_DURATION_MS);
+      return () => clearScheduled();
+    }
+
+    // গুটি সরানোর অ্যানিমেশন (ঘর বেয়ে ধাপে ধাপে + কাটা খেলে উল্টো পথে ঘরে ফেরা)
+    setDisplayDice(ev.roll || game?.lastRoll || 1);
+    setDisplayEvent(ev);
+    setIsAnimatingMove(true);
+
+    const finalTokens = cloneTokensMap(game?.tokens);
+    const working = cloneTokensMap(displayTokensRef.current);
+    const moverSeat = ev.seat;
+    const tokenIdx = ev.tokenIdx;
+    const fromPos = typeof ev.from === 'number' ? ev.from : working[moverSeat]?.[tokenIdx] ?? -1;
+    const toPos = typeof ev.to === 'number' ? ev.to : finalTokens[moverSeat]?.[tokenIdx] ?? -1;
+
+    const animateCaptureAndFinish = (startDelay) => {
+      if (ev.captured && typeof ev.captured.seat === 'number') {
+        const capSeat = ev.captured.seat;
+        const capIdx = ev.captured.tokenIdx;
+        const capFrom = working[capSeat]?.[capIdx] ?? -1;
+
+        if (capFrom >= 0) {
+          schedule(() => {
+            playLudoCaptureSound(soundMutedRef.current);
+            let step = 0;
+            for (let p = capFrom - 1; p >= -1; p--) {
+              const targetStep = p;
+              step += 1;
+              schedule(() => {
+                setDisplayTokens((prev) => {
+                  const next = cloneTokensMap(prev);
+                  if (!next[capSeat]) next[capSeat] = [-1, -1, -1, -1];
+                  next[capSeat][capIdx] = targetStep;
+                  return next;
+                });
+              }, step * RETURN_STEP_DELAY_MS);
+            }
+            schedule(() => {
+              setDisplayTokens(finalTokens);
+              setIsAnimatingMove(false);
+            }, (step + 1) * RETURN_STEP_DELAY_MS + 60);
+          }, startDelay);
+          return;
+        }
+      }
+
+      if (ev.kind === 'ludo_home') {
+        schedule(() => {
+          playLudoHomeSound(soundMutedRef.current);
+        }, startDelay);
+      }
+
+      schedule(() => {
+        setDisplayTokens(finalTokens);
+        setIsAnimatingMove(false);
+      }, startDelay + 80);
+    };
+
+    if (fromPos === -1 && toPos === 0) {
+      // ছক্কা দিয়ে ঘর থেকে বের হওয়া (হালকা মুভমেন্ট)
+      setDisplayTokens((prev) => {
+        const next = cloneTokensMap(prev);
+        if (!next[moverSeat]) next[moverSeat] = [-1, -1, -1, -1];
+        next[moverSeat][tokenIdx] = 0;
+        return next;
+      });
+      animateCaptureAndFinish(260);
+    } else if (fromPos >= 0 && toPos > fromPos) {
+      // প্রতিটি ঘর বেয়ে আস্তে আস্তে আগানো
+      let hop = 0;
+      for (let p = fromPos + 1; p <= toPos; p++) {
+        const stepPos = p;
+        hop += 1;
+        schedule(() => {
+          setDisplayTokens((prev) => {
+            const next = cloneTokensMap(prev);
+            if (!next[moverSeat]) next[moverSeat] = [-1, -1, -1, -1];
+            next[moverSeat][tokenIdx] = stepPos;
+            return next;
+          });
+          playLudoStepSound(soundMutedRef.current);
+        }, hop * STEP_DELAY_MS);
+      }
+      animateCaptureAndFinish(hop * STEP_DELAY_MS + 140);
     } else {
-      setDisplayDice(ev.roll || game?.lastRoll || 1);
-      setDisplayEvent(ev);
-      playSlideSound(400, ev.kind === 'ludo_capture' ? 'down' : 'flat', soundMutedRef.current);
+      setDisplayTokens(finalTokens);
+      setIsAnimatingMove(false);
     }
 
     return () => clearScheduled();
-  }, [game?.lastEvent?.ts]);
+  }, [game?.lastEvent?.ts, game?.status]);
 
   const handleRollClick = () => {
     if (!isMyTurn) return;
@@ -340,6 +453,7 @@ export default function LudoBoard({
     return isEn ? `Guest ${seat}` : `অতিথি ${seat}`;
   };
 
+  // তুমি / অতিথি অনুযায়ী সঠিক বাংলা ক্রিয়াপদ
   const eventBanner = (() => {
     const ev = displayEvent;
     if (!ev) return null;
@@ -354,12 +468,18 @@ export default function LudoBoard({
           : `🏆 ${who} ${rankLabelBn(ev.rank)} হয়ে জিতেছেন!`;
     }
     if (ev.kind === 'triple_six') {
-      return isEn ? `Three 6s! ${who}'s turn canceled` : `পরপর তিনবার ৬! ${who}-এর চাল বাতিল`;
+      return isEn
+        ? `Three 6s! ${who}'s turn canceled`
+        : isMe
+          ? 'পরপর তিনবার ৬! তোমার চাল বাতিল'
+          : `পরপর তিনবার ৬! ${who}-এর চাল বাতিল`;
     }
     if (ev.kind === 'ludo_no_move') {
       return isEn
         ? `${who} rolled ${ev.roll} (no move)`
-        : `${who} ${ev.roll} পেলেন (চালার মতো গুটি নেই)`;
+        : isMe
+          ? `তুমি ${ev.roll} পেলে (চালার মতো গুটি নেই)`
+          : `${who} ${ev.roll} পেলেন (চালার মতো গুটি নেই)`;
     }
     if (ev.kind === 'ludo_choose') {
       return isEn
@@ -367,30 +487,43 @@ export default function LudoBoard({
         : isMe ? `তুমি ${ev.roll} পেলে — হাইলাইট করা গুটিতে ট্যাপ করো!` : `${who} ${ev.roll} পেলেন...`;
     }
     if (ev.kind === 'ludo_capture') {
-      return isEn
-        ? `⚔ ${who} captured Guest ${ev.captured?.seat}'s token!`
-        : `⚔ ${who} অতিথি ${ev.captured?.seat}-এর গুটি কেটে দিয়েছেন!`;
+      const capSeat = ev.captured?.seat;
+      const isCapMe = capSeat === mySeat;
+      if (isEn) {
+        return `⚔ ${who} captured ${isCapMe ? 'your' : `Guest ${capSeat}'s`} token!`;
+      }
+      if (isMe) return `⚔ তুমি অতিথি ${capSeat}-এর গুটি কেটে দিয়েছ!`;
+      if (isCapMe) return `⚔ ${who} তোমার গুটি কেটে দিয়েছেন!`;
+      return `⚔ ${who} অতিথি ${capSeat}-এর গুটি কেটে দিয়েছেন!`;
     }
     if (ev.kind === 'ludo_home') {
       return isEn
         ? `🏠 ${who} brought a token home!`
-        : `🏠 ${who}-এর একটি গুটি পাকা ঘরে পৌঁছেছে!`;
+        : isMe
+          ? '🏠 তোমার একটি গুটি পাকা ঘরে পৌঁছেছে!'
+          : `🏠 ${who}-এর একটি গুটি পাকা ঘরে পৌঁছেছে!`;
     }
     if (ev.kind === 'ludo_exit') {
       return isEn
         ? `${who} brought out a token!`
-        : `${who} একটি গুটি বের করলেন!`;
+        : isMe
+          ? 'তুমি একটি গুটি বের করলে!'
+          : `${who} একটি গুটি বের করলেন!`;
     }
-    return isEn ? `${who} moved ${ev.roll}` : `${who} ${ev.roll} ঘর এগিয়েছেন`;
+    return isEn
+      ? `${who} moved ${ev.roll}`
+      : isMe
+        ? `তুমি ${ev.roll} ঘর এগিয়ে গেলে`
+        : `${who} ${ev.roll} ঘর এগিয়ে গেলেন`;
   })();
 
   const isLight = theme === 'light';
-  const showEndedOverlay = game?.status === 'ended';
+  const showEndedOverlay = game?.status === 'ended' && !isAnimatingMove;
 
   const tokenRenderList = useMemo(() => {
     const raw = [];
     allSeats.forEach((seat) => {
-      const arr = tokens[seat] || [-1, -1, -1, -1];
+      const arr = displayTokens[seat] || [-1, -1, -1, -1];
       arr.forEach((relPos, idx) => {
         const { x, y } = getTokenPct(seat, idx, relPos);
         raw.push({
@@ -417,7 +550,7 @@ export default function LudoBoard({
       let ox = 0;
       let oy = 0;
       if (total > 1 && item.relPos >= 0 && item.relPos < 56) {
-        const spread = total === 2 ? 1.15 : 1.45;
+        const spread = total === 2 ? 1.1 : 1.35;
         const angles = [0, 1, 2, 3].map((k) => (k * Math.PI) / 2 + Math.PI / 4);
         ox = Math.cos(angles[posInGroup % 4]) * spread;
         oy = Math.sin(angles[posInGroup % 4]) * spread;
@@ -429,7 +562,7 @@ export default function LudoBoard({
         stacked: total > 1 && item.relPos >= 0 && item.relPos < 56
       };
     });
-  }, [allSeats, tokens]);
+  }, [allSeats, displayTokens]);
 
   return (
     <div className={`absolute inset-0 z-30 flex flex-col ${t.shellBg}`}>
@@ -444,8 +577,8 @@ export default function LudoBoard({
           animation: slDiceTumble 1.4s cubic-bezier(0.28, 0.08, 0.22, 1) forwards;
         }
         @keyframes ludoPulseToken {
-          0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(254, 240, 138, 0.9); }
-          50%      { transform: scale(1.18); box-shadow: 0 0 0 6px rgba(254, 240, 138, 0); }
+          0%, 100% { transform: scale(1); box-shadow: 0 3px 6px rgba(25, 12, 4, 0.65), 0 0 0 0 rgba(254, 240, 138, 0.9); }
+          50%      { transform: scale(1.2); box-shadow: 0 4px 8px rgba(25, 12, 4, 0.7), 0 0 0 5px rgba(254, 240, 138, 0); }
         }
         .ludo-token-movable {
           animation: ludoPulseToken 0.9s ease-in-out infinite;
@@ -461,7 +594,7 @@ export default function LudoBoard({
         }
       `}</style>
 
-      {/* টপ বার (সাপ লুডুর সাথে মিল রেখে SVG আইকন) */}
+      {/* টপ বার */}
       <div className={`flex items-center justify-between border-b px-3.5 py-2.5 ${t.headerBg}`}>
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-lg">🎲</span>
@@ -555,10 +688,11 @@ export default function LudoBoard({
             src="/images/ghorludo.webp"
             alt="Classic Ludo Board"
             draggable={false}
+            style={{ filter: 'brightness(0.95) contrast(1.05)' }}
             className="h-full w-full select-none object-fill"
           />
 
-          {/* গুটি (Tokens) লেয়ার — GPU translate3d */}
+          {/* গুটি (Tokens) লেয়ার — ১. গাঢ় পাতলা বর্ডার, ২. ৩ডি শ্যাডো, ৩. চকচকে হাইলাইট ডট */}
           <div className="pointer-events-none absolute inset-0 z-20">
             {tokenRenderList.map(({ seat, idx, relPos, x, y, stacked }) => {
               const st = SEAT_STYLES[seat] || SEAT_STYLES[1];
@@ -579,7 +713,7 @@ export default function LudoBoard({
                     height: '6.6%',
                     transform: `translate3d(${(x / 6.6) * 100 - 50}%, ${(y / 6.6) * 100 - 50}%, 0)`,
                     willChange: 'transform',
-                    transition: 'transform 280ms cubic-bezier(0.25, 0.82, 0.25, 1)',
+                    transition: 'transform 170ms ease-out',
                     opacity: isLeft ? 0.35 : 1,
                     display: 'flex',
                     alignItems: 'center',
@@ -591,13 +725,22 @@ export default function LudoBoard({
                     className={`${
                       isMovable ? 'ludo-token-movable ring-2 ring-[#fef08a]' : ''
                     } ${
-                      stacked ? 'h-3.5 w-3.5 border' : 'h-4.5 w-4.5 sm:h-5 sm:w-5 border-[1.5px]'
-                    } flex items-center justify-center rounded-full border-white/95 text-[8px] font-bold text-white shadow-[0_2px_6px_rgba(0,0,0,0.5)]`}
+                      stacked ? 'h-3 w-3' : 'h-3.5 w-3.5 sm:h-4 sm:w-4'
+                    } relative flex items-center justify-center rounded-full text-[7px] font-bold text-white`}
                     style={{
                       background: st.grad,
+                      border: '1.5px solid #2b180b',
+                      boxShadow:
+                        '0 3px 6px rgba(25, 12, 4, 0.65), inset 0 1px 1.5px rgba(255, 255, 255, 0.55)',
                       filter: isLeft ? 'grayscale(0.95)' : 'none'
                     }}
                   >
+                    {/* হালকা গ্লস হাইলাইট */}
+                    {relPos !== 56 && (
+                      <span
+                        className="pointer-events-none absolute top-[2px] left-[2.5px] h-[3.5px] w-[3.5px] rounded-full bg-white/65"
+                      />
+                    )}
                     {relPos === 56 ? '✓' : ''}
                   </span>
                 </button>
@@ -703,7 +846,7 @@ export default function LudoBoard({
         </div>
       </div>
 
-      {/* নিচের কন্ট্রোল বার (সাপ লুডুর সাথে মিল রেখে SVG প্লাস ও ইউনিভার্সাল পেপার-প্লেন আইকন) */}
+      {/* নিচের কন্ট্রোল বার */}
       <div className={`flex items-center justify-between gap-2 border-t px-3 py-2.5 ${t.footerBg}`}>
         <button
           type="button"
@@ -736,13 +879,15 @@ export default function LudoBoard({
           <span>
             {isRolling
               ? isEn ? 'Rolling...' : 'ডাইস ঘুরছে...'
-              : canSelectToken
-                ? isEn ? 'Tap a token!' : 'গুটি সিলেক্ট করো!'
-                : isMyTurn
-                  ? isEn ? 'Roll Dice' : 'ডাইস চালুন'
-                  : game?.status === 'playing' && currentTurnSeat
-                    ? isEn ? `Guest ${currentTurnSeat}...` : `অতিথি ${currentTurnSeat}...`
-                    : title}
+              : isAnimatingMove
+                ? isEn ? 'Moving...' : 'গুটি চলছে...'
+                : canSelectToken
+                  ? isEn ? 'Tap a token!' : 'গুটি সিলেক্ট করো!'
+                  : isMyTurn
+                    ? isEn ? 'Roll Dice' : 'ডাইস চালুন'
+                    : game?.status === 'playing' && currentTurnSeat
+                      ? isEn ? `Guest ${currentTurnSeat}...` : `অতিথি ${currentTurnSeat}...`
+                      : title}
           </span>
         </button>
 

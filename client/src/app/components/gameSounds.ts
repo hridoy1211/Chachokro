@@ -16,7 +16,7 @@ function getAudioContext() {
   return audioCtx;
 }
 
-// ডাইস গড়ানোর হালকা, রিয়েলিস্টিক প্লাস্টিক/কাঠের ক্লিক সাউন্ড (নোটিফিকেশন ভলিউম লেভেল)
+// ডাইস গড়ানোর হালকা, রিয়েলিস্টিক প্লাস্টিক/কাঠের ক্লিক সাউন্ড (নোটিফিকেশন ভলিউম লেভেল)
 export function playDiceRollSound(durationMs = 1500, muted = false) {
   if (muted) return;
   const ctx = getAudioContext();
@@ -25,7 +25,7 @@ export function playDiceRollSound(durationMs = 1500, muted = false) {
   const now = ctx.currentTime;
   const totalSec = durationMs / 1000;
 
-  // অসম বিরতিতে রিয়েলিস্টিক ছক্কা গড়ানোর টাইমিং (শেষে ধীরে ধীরে থামে)
+  // অসম বিরতিতে রিয়েলিস্টিক ছক্কা গড়ানোর টাইমিং (শেষে ধীরে ধীরে থামে)
   const tapTimes = [];
   let t = 0.03;
   while (t < totalSec - 0.14) {
@@ -43,7 +43,7 @@ export function playDiceRollSound(durationMs = 1500, muted = false) {
     const progress = offset / totalSec;
     const isLast = idx === tapTimes.length - 1;
 
-    // খুব ছোট হাই-ফ্রিকোয়েন্সি নয়েজ বার্স্ট (কোনো ভারী বেজ নেই)
+    // খুব ছোট হাই-ফ্রিকোয়েন্সি নয়েজ বার্স্ট (কোনো ভারী বেজ নেই)
     const bufLen = Math.floor(ctx.sampleRate * 0.014);
     const buffer = ctx.createBuffer(1, bufLen, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -121,4 +121,76 @@ export function playSlideSound(durationMs = 450, pitchDirection = 'flat', muted 
   gain.connect(ctx.destination);
   noise.start(now);
   noise.stop(now + durSec + 0.02);
+}
+
+// ক্লাসিক লুডু: প্রতি ঘরে যাওয়ার খুব হালকা ট্যাপ সাউন্ড
+export function playLudoStepSound(muted = false) {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(430, now);
+  osc.frequency.exponentialRampToValueAtTime(260, now + 0.055);
+
+  gain.gain.setValueAtTime(0.022, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.065);
+}
+
+// ক্লাসিক লুডু: গুটি কাটার আলাদা স্ন্যাপ সাউন্ড
+export function playLudoCaptureSound(muted = false) {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(340, now);
+  osc.frequency.exponentialRampToValueAtTime(95, now + 0.16);
+
+  gain.gain.setValueAtTime(0.042, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.19);
+}
+
+// ক্লাসিক লুডু: গুটি পাকা ঘরে (হোমে) ঢোকার হালকা চিমিং সাউন্ড
+export function playLudoHomeSound(muted = false) {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const notes = [523.25, 659.25, 783.99];
+  notes.forEach((freq, i) => {
+    const start = now + i * 0.075;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, start);
+
+    gain.gain.setValueAtTime(0.032, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.24);
+  });
 }
