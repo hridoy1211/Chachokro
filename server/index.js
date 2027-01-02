@@ -614,6 +614,7 @@ io.on('connection', (socket) => {
     if (existingByClient && existingByClient.tableId !== tableId) {
       const { tableId: activeTableId, members: activeMembers, member: activeMember } = existingByClient;
       clearOfflineTimer(activeTableId, activeMember.seat);
+      cancelDisconnectLeave(activeTableId, activeMember.seat);
       takeOverOldSocket(activeMember.id, activeTableId);
       activeMember.id = socket.id;
       activeMember.online = true;
@@ -631,6 +632,9 @@ io.on('connection', (socket) => {
         tableId: currentTableId,
         history: memberHistory
       });
+      const activeGame = getGameForTable(currentTableId);
+      if (activeGame) socket.emit('game_updated', activeGame);
+
       socket.to(currentTableId).emit('members_updated', { members: payload });
       io.to(currentTableId).emit('network_status', { seat: activeMember.seat, unstable: false });
       return;
@@ -645,10 +649,12 @@ io.on('connection', (socket) => {
     const cleanTea = normalizeTea(tea);
     const cleanSnack = normalizeSnack(snack);
     clearOfflineTimer(tableId, seat);
+    cancelDisconnectLeave(tableId, seat);
 
     // আগে থেকেই এই সিটে থাকলে (offline থেকে ফিরলে বা একই ব্রাউজারের অন্য ট্যাব হলে) একই সিটে বসাও
     const existingMember = members.find((m) => m.seat === seat);
     if (existingMember && (existingMember.online === false || existingMember.clientId === clientId)) {
+      cancelDisconnectLeave(tableId, existingMember.seat);
       takeOverOldSocket(existingMember.id, tableId);
       existingMember.id = socket.id;
       existingMember.clientId = clientId;
@@ -669,6 +675,9 @@ io.on('connection', (socket) => {
         tableId: currentTableId,
         history: memberHistory
       });
+      const activeGame = getGameForTable(currentTableId);
+      if (activeGame) socket.emit('game_updated', activeGame);
+
       socket.to(currentTableId).emit('members_updated', { members: payload });
       io.to(currentTableId).emit('network_status', { seat: existingMember.seat, unstable: false });
       return;
@@ -694,6 +703,9 @@ io.on('connection', (socket) => {
 
       const payload = serializeMembers(members);
       socket.emit('joined', { me: user, members: payload, tableId: currentTableId });
+      const activeGame = getGameForTable(currentTableId);
+      if (activeGame) socket.emit('game_updated', activeGame);
+
       socket.to(currentTableId).emit('members_updated', { members: payload });
       io.to(currentTableId).emit('network_status', { seat: targetSeat, unstable: false });
       return;
