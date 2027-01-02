@@ -323,9 +323,10 @@ export default function SnakeLaddersBoard({
       }
 
       if (isSpecial) {
-        const firstLegMs = 320;
-        const pauseMs = ev.kind === 'snake' ? 250 : 200;
-        const secondLegMs = ev.kind === 'snake' ? 700 : 600;
+        // গুটির ধীর ও স্মুথ চলাচল (মই / সাপ)
+        const firstLegMs = 700;
+        const pauseMs = ev.kind === 'snake' ? 350 : 300;
+        const secondLegMs = ev.kind === 'snake' ? 1250 : 1150;
 
         setSlideDurations((prev) => ({ ...prev, [seat]: firstLegMs }));
         setDisplayPositions((prev) => ({ ...prev, [seat]: ev.mid }));
@@ -345,10 +346,11 @@ export default function SnakeLaddersBoard({
             if (game?.status === 'ended') {
               setShowWinnerModal(true);
             }
-          }, secondLegMs + 80);
+          }, secondLegMs + 100);
         }, firstLegMs + pauseMs);
       } else {
-        const moveMs = 450;
+        // গুটির সাধারণ চালের গতি (~১ সেকেন্ড)
+        const moveMs = 950;
         setSlideDurations((prev) => ({ ...prev, [seat]: moveMs }));
         setDisplayPositions((prev) => ({ ...prev, [seat]: ev.to }));
         playSlideSound(moveMs, 'flat', soundMutedRef.current);
@@ -358,7 +360,7 @@ export default function SnakeLaddersBoard({
           if (game?.status === 'ended') {
             setShowWinnerModal(true);
           }
-        }, moveMs + 80);
+        }, moveMs + 100);
       }
     }, DICE_ROLL_DURATION_MS);
 
@@ -536,8 +538,12 @@ export default function SnakeLaddersBoard({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => setShowRulesModal(true)}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border border-current/15 transition hover:bg-black/15 active:scale-95 ${t.muted}`}
+            onClick={() => setShowRulesModal((prev) => !prev)}
+            className={`flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-95 ${
+              showRulesModal
+                ? 'border-[#e5a663] bg-[#e5a663]/20 text-[#e5a663]'
+                : `border-current/15 hover:bg-black/15 ${t.muted}`
+            }`}
             title={isEn ? 'Rules' : 'খেলার নিয়ম'}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
@@ -732,7 +738,7 @@ export default function SnakeLaddersBoard({
               const { ox, oy } = getPawnOffset(slot.idx, slot.total);
               const st = FIXED_SEAT_STYLES[seat] || FIXED_SEAT_STYLES[1];
               const isMine = seat === mySeat;
-              const dur = slideDurations[seat] || 420;
+              const dur = slideDurations[seat] || 800;
               const multi = slot.total > 1;
               const rankIdx = winners.indexOf(seat);
 
@@ -765,7 +771,7 @@ export default function SnakeLaddersBoard({
 
           {/* লবি ওভারলে */}
           {game?.status === 'lobby' && (
-            <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/65 p-5 text-center text-white backdrop-blur-[2px]">
+            <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/75 p-5 text-center text-white">
               <div className="mb-2 text-3xl">🎲</div>
               <h3 className="text-base font-bold">{title}</h3>
               <p className="mt-1 text-xs text-white/80">
@@ -793,7 +799,7 @@ export default function SnakeLaddersBoard({
                   {isEn ? 'Waiting for at least 1 more guest...' : 'আরও কমপক্ষে ১ জন যোগ দিলে শুরু করা যাবে...'}
                 </p>
               )}
-              <p className="mt-3 text-[10.5px] text-white/75">
+              <p className="mt-3 text-[10.5px] text-white/80">
                 {isEn
                   ? 'Roll 1 to start · 1 gives a bonus roll · three 1s cancel the turn'
                   : 'শুরু করতে ১ তুলুন · ১ উঠলে বোনাস চাল · পরপর তিনবার ১ উঠলে বাতিল'}
@@ -803,7 +809,7 @@ export default function SnakeLaddersBoard({
 
           {/* খেলা শেষ ফাইনাল লিডারবোর্ড ওভারলে */}
           {showEndedOverlay && (
-            <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/78 p-5 text-center text-white backdrop-blur-[2px]">
+            <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/82 p-5 text-center text-white">
               <div className="mb-1.5 text-4xl">🏆</div>
               <h3 className="text-lg font-bold text-[#e5a663]">
                 {isEn ? 'Game Over!' : 'খেলা শেষ!'}
@@ -849,104 +855,127 @@ export default function SnakeLaddersBoard({
             </div>
           )}
 
-          {/* খেলার নিয়ম পপ-আপ */}
+          {/* খেলার নিয়ম পপ-আপ — সলিড ব্যাকগ্রাউন্ড ও ক্লোজ বাটন */}
           {showRulesModal && (
-            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/82 p-5 text-center text-white backdrop-blur-[2px]">
-              <h3 className="text-base font-bold text-[#e5a663]">
-                {isEn ? 'How to Play' : 'খেলার নিয়ম'}
-              </h3>
-
-              <div className="mt-3 flex w-full max-w-[268px] flex-col gap-2.5 text-left text-[11.5px] leading-relaxed text-white/90">
-                <div className="flex items-center gap-2.5 rounded-lg bg-white/8 px-3 py-2">
-                  <MiniDieOne />
-                  <span>
-                    {isEn
-                      ? 'To enter the board, roll a 1 first.'
-                      : 'খেলা শুরু করে বোর্ডে ঢুকতে প্রথমে ১ তুলতে হবে।'}
-                  </span>
-                </div>
-
-                <div className="rounded-lg bg-white/8 px-3 py-2">
-                  <div className="mb-1 flex items-center gap-2">
-                    <MiniDieOne />
-                    <span className="text-xs font-bold tracking-[0.2em] text-[#e5a663]">● ○ ○</span>
-                  </div>
-                  <p>
-                    {isEn
-                      ? 'Whenever you roll a 1, these dots show up. It means you get a bonus roll and your 1 is saved.'
-                      : 'যখনই ১ উঠবে, স্ক্রিনে এই ডটগুলো ভাসবে। এর মানে তুমি বোনাস চাল পাচ্ছো আর ১টা জমে থাকছে।'}
-                  </p>
-                </div>
-
-                <div className="rounded-lg bg-white/8 px-3 py-2">
-                  <div className="mb-1 flex items-center gap-2">
-                    <span className="text-xs font-bold tracking-[0.2em] text-red-400">● ● ●</span>
-                  </div>
-                  <p>
-                    {isEn
-                      ? 'If all three dots fill up with three 1s in a row, that whole turn gets canceled.'
-                      : 'পরপর তিনবার ১ উঠে তিনটা ডটই ভরে গেলে ওই চালটা বাতিল হয়ে যাবে।'}
-                  </p>
-                </div>
-
-                <p className="px-1 text-[11px] text-white/75">
-                  {isEn
-                    ? 'With 3 or 4 players, the game goes on until 1st, 2nd, and 3rd place are decided.'
-                    : '৩ বা ৪ জন খেললে ১ম, ২য় ও ৩য় হওয়া পর্যন্ত খেলা চলতে থাকবে।'}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowRulesModal(false)}
-                className="mt-4 rounded-full bg-[#d98b3c] px-6 py-2 text-xs font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
+            <div
+              className="absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+              onClick={() => setShowRulesModal(false)}
+            >
+              <div
+                className="relative flex w-full max-w-[290px] flex-col rounded-2xl border border-[#6b4f35]/70 bg-[#221710] p-4 text-white shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
               >
-                {isEn ? 'Got it' : 'বুঝেছি'}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRulesModal(false)}
+                  className="absolute top-3 right-3 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/5 text-xs text-white/80 transition hover:bg-white/15 hover:text-white active:scale-95"
+                  aria-label="Close rules"
+                >
+                  ✕
+                </button>
+
+                <h3 className="text-center text-base font-bold text-[#e5a663]">
+                  {isEn ? 'How to Play' : 'খেলার নিয়ম'}
+                </h3>
+
+                <div className="mt-3 flex flex-col gap-2.5 text-left text-[11.5px] leading-relaxed text-[#f5ede0]">
+                  <div className="flex items-center gap-2.5 rounded-xl bg-[#2f2117] px-3 py-2 border border-[#5a3a21]/40">
+                    <MiniDieOne />
+                    <span>
+                      {isEn
+                        ? 'To enter the board, roll a 1 first.'
+                        : 'খেলা শুরু করে বোর্ডে ঢুকতে প্রথমে ১ তুলতে হবে।'}
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl bg-[#2f2117] px-3 py-2 border border-[#5a3a21]/40">
+                    <div className="mb-1 flex items-center gap-2">
+                      <MiniDieOne />
+                      <span className="text-xs font-bold tracking-[0.2em] text-[#e5a663]">● ○ ○</span>
+                    </div>
+                    <p>
+                      {isEn
+                        ? 'Whenever you roll a 1, these dots show up. It means you get a bonus roll and your 1 is saved.'
+                        : 'যখনই ১ উঠবে, স্ক্রিনে এই ডটগুলো ভাসবে। এর মানে তুমি বোনাস চাল পাচ্ছো আর ১টা জমে থাকছে।'}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-[#2f2117] px-3 py-2 border border-[#5a3a21]/40">
+                    <div className="mb-1 flex items-center gap-2">
+                      <span className="text-xs font-bold tracking-[0.2em] text-red-400">● ● ●</span>
+                    </div>
+                    <p>
+                      {isEn
+                        ? 'If all three dots fill up with three 1s in a row, that whole turn gets canceled.'
+                        : 'পরপর তিনবার ১ উঠে তিনটা ডটই ভরে গেলে ওই চালটা বাতিল হয়ে যাবে।'}
+                    </p>
+                  </div>
+
+                  <p className="px-1 text-[11px] text-[#cbbca8]">
+                    {isEn
+                      ? 'With 3 or 4 players, the game goes on until 1st, 2nd, and 3rd place are decided.'
+                      : '৩ বা ৪ জন খেললে ১ম, ২য় ও ৩য় হওয়া পর্যন্ত খেলা চলতে থাকবে।'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowRulesModal(false)}
+                  className="mt-3.5 w-full rounded-full bg-[#d98b3c] py-2 text-xs font-bold text-[#110d0a] transition hover:bg-[#e59a4d] active:scale-95"
+                >
+                  {isEn ? 'Got it' : 'বুঝেছি'}
+                </button>
+              </div>
             </div>
           )}
 
           {/* খেলা থেকে বের হওয়ার কনফার্মেশন পপ-আপ */}
           {showExitConfirm && (
-            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/72 p-5 text-center text-white backdrop-blur-[2px]">
-              <h3 className="text-base font-bold">
-                {isEn ? 'Leave the game?' : 'খেলা থেকে বের হতে চান?'}
-              </h3>
-              <p className="mt-1.5 max-w-[240px] text-[11.5px] leading-relaxed text-white/80">
-                {players.length <= 2
-                  ? isEn
-                    ? 'Only 2 players are left, so leaving will end the game.'
-                    : 'মাত্র ২ জন খেলছেন, তাই বের হলে খেলা শেষ হয়ে যাবে।'
-                  : isEn
-                    ? 'Others will keep playing and your pawn will stay faded.'
-                    : 'বাকিদের খেলা চলতে থাকবে এবং তোমার গুটি হালকা হয়ে থাকবে।'}
-              </p>
-              <div className="mt-4 flex gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowExitConfirm(false)}
-                  className="rounded-full border border-white/25 bg-white/12 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/22 active:scale-95"
-                >
-                  {isEn ? 'Stay' : 'খেলায় থাকুন'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowExitConfirm(false);
-                    onClose();
-                  }}
-                  className="rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-500 active:scale-95"
-                >
-                  {isEn ? 'Leave' : 'বের হন'}
-                </button>
+            <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/78 p-5 text-center text-white">
+              <div className="rounded-2xl border border-[#6b4f35]/70 bg-[#221710] p-5 shadow-2xl">
+                <h3 className="text-base font-bold">
+                  {isEn ? 'Leave the game?' : 'খেলা থেকে বের হতে চান?'}
+                </h3>
+                <p className="mt-1.5 max-w-[240px] text-[11.5px] leading-relaxed text-[#f5ede0]/85">
+                  {players.length <= 2
+                    ? isEn
+                      ? 'Only 2 players are left, so leaving will end the game.'
+                      : 'মাত্র ২ জন খেলছেন, তাই বের হলে খেলা শেষ হয়ে যাবে।'
+                    : isEn
+                      ? 'Others will keep playing and your pawn will stay faded.'
+                      : 'বাকিদের খেলা চলতে থাকবে এবং তোমার গুটি হালকা হয়ে থাকবে।'}
+                </p>
+                <div className="mt-4 flex justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowExitConfirm(false)}
+                    className="rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20 active:scale-95"
+                  >
+                    {isEn ? 'Stay' : 'খেলায় থাকুন'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExitConfirm(false);
+                      onClose();
+                    }}
+                    className="rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-500 active:scale-95"
+                  >
+                    {isEn ? 'Leave' : 'বের হন'}
+                  </button>
+                </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* বোর্ডের নিচে গুটি রাখার ট্রে */}
-        {waitingSeats.length > 0 && (
-          <div className="mt-2 flex items-center gap-2 rounded-lg border border-[#6b4f35]/55 bg-gradient-to-b from-[#4a311d] to-[#342213] px-3 py-1.5 shadow-md">
+        {/* বোর্ডের নিচে গুটি রাখার ট্রে — স্থায়ী হাইট যাতে বোর্ড কখনো চ্যাপ্টা না হয় */}
+        <div className="mt-2 flex min-h-[36px] items-center justify-center">
+          <div
+            className={`flex items-center gap-2 rounded-lg border border-[#6b4f35]/55 bg-gradient-to-b from-[#4a311d] to-[#342213] px-3 py-1.5 shadow-md transition-opacity duration-300 ${
+              waitingSeats.length > 0 ? 'opacity-100' : 'pointer-events-none opacity-0'
+            }`}
+          >
             <span className="text-[11px] font-medium text-[#f1e4d0]">
               {isEn ? 'Roll 1 to start:' : 'শুরু করতে ১ তুলুন:'}
             </span>
@@ -968,10 +997,10 @@ export default function SnakeLaddersBoard({
               })}
             </div>
           </div>
-        )}
+        </div>
 
         {/* ৪ খেলোয়াড়ের স্ট্যাটাস পিল */}
-        <div className="mt-2 flex w-full max-w-[388px] flex-wrap items-center justify-center gap-1.5">
+        <div className="mt-1.5 flex w-full max-w-[388px] flex-wrap items-center justify-center gap-1.5">
           {allSeats.map((seat) => {
             const isLeft = leftPlayers.includes(seat);
             const rankIdx = winners.indexOf(seat);
