@@ -307,12 +307,31 @@ export default function SnakeLaddersBoard({
       const seat = ev.seat;
       const isSpecial = ev.kind === 'ladder' || ev.kind === 'snake';
 
-      if (
-        ev.kind === 'overshoot' ||
-        ev.kind === 'need_one' ||
-        ev.kind === 'bonus_one' ||
-        ev.kind === 'triple_one'
-      ) {
+      if (ev.kind === 'bonus_one') {
+        if (ev.from === 0) {
+          const targetPreview = ev.pending || 1;
+          setSlideDurations((prev) => ({ ...prev, [seat]: 650 }));
+          setDisplayPositions((prev) => ({ ...prev, [seat]: targetPreview }));
+          playSlideSound(650, 'flat', soundMutedRef.current);
+          schedule(() => {
+            setIsAnimatingMove(false);
+          }, 700);
+          return;
+        }
+        setIsAnimatingMove(false);
+        return;
+      }
+
+      if (ev.kind === 'triple_one') {
+        if (ev.from === 0) {
+          setSlideDurations((prev) => ({ ...prev, [seat]: 450 }));
+          setDisplayPositions((prev) => ({ ...prev, [seat]: 0 }));
+        }
+        setIsAnimatingMove(false);
+        return;
+      }
+
+      if (ev.kind === 'overshoot' || ev.kind === 'need_one') {
         setIsAnimatingMove(false);
         return;
       }
@@ -1049,8 +1068,8 @@ export default function SnakeLaddersBoard({
 
             <p className="px-1 text-center text-[11px] text-[#cbbca8]">
               {isEn
-                ? 'On square 99, rolling a 1 takes you straight to 100 without a bonus roll. With 3 or 4 players, the game goes on for 1st, 2nd, and 3rd place.'
-                : '৯৯ ঘরে থাকলে ১ উঠলেই বোনাস ছাড়া সরাসরি ১০০ হয়ে জিতে যাবে। আর ৩ বা ৪ জন খেললে ১ম, ২য় ও ৩য় হওয়া পর্যন্ত খেলা চলতে থাকবে।'}
+                ? 'With 3 or 4 players, the game goes on for 1st, 2nd, and 3rd place.'
+                : '৩ বা ৪ জন খেললে ১ম, ২য় ও ৩য় হওয়া পর্যন্ত খেলা চলতে থাকবে।'}
             </p>
 
             <button
